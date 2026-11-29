@@ -1,26 +1,58 @@
 """서버 시작점. 실행: uvicorn app.main:app --reload --port 8001
 
 테이블은 태수의 SQL(db/clubit_schema.sql)로 만듭니다. 이 서버는 테이블을 만들지 않습니다.
+APP_ENV=production 이면 위험한 설정(기본 비밀키 등)일 때 서버가 켜지지 않고, /docs 가 꺼집니다.
 """
-from fastapi import FastAPI
+import logging
+
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.database import get_db
+from app.monitoring import log_event, send_alert, setup_monitoring
 from app.routers import admin, ai, auth, clubs, favorites, memberships, notifications, posts
 
-app = FastAPI(title="Club-it API", version="0.3.0")
+settings.check_production()
+
+VERSION = "0.4.0"
+docs = settings.docs_enabled
+app = FastAPI(
+    title="Club-it API",
+    version=VERSION,
+    docs_url="/docs" if docs else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if docs else None,
+)
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.CORS_ORIGINS.split(",")],
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Request-ID"],
 )
+setup_monitoring(app)
 
 for r in (auth, clubs, memberships, posts, favorites, notifications, ai, admin):
     app.include_router(r.router)
 
 
 @app.get("/", tags=["상태확인"])
-def health():
+def root():
     return {"status": "ok"}
+
+
+@app.get("/health", tags=["상태확인"])
+def health(db: Session = Depends(get_db)):
+    """서버 + DB 상태. 외부 모니터링(크론, Docker healthcheck)이 주기적으로 호출. DB가 안 되면 503."""
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception as e:  # noqa: BLE001 - 어떤 DB 오류든 '비정상'으로 응답
+        log_event(logging.ERROR, event="health_db_error", error=f"{type(e).__name__}: {e}")
+        send_alert("health:db", "DB 연결 실패", f"{type(e).__name__}: {e}")
+        return JSONResponse(status_code=503, content={"status": "error", "db": "error", "version": VERSION})
+    return {"status": "ok", "db": "ok", "version": VERSION}

@@ -1,0 +1,19 @@
+# HTTPS 인증서는 Caddy가 자동으로 발급·갱신합니다 (도메인의 A 레코드가 이 서버 IP를 가리켜야 함)
+{$DOMAIN} {
+	encode gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# 요청 본문 크기 제한 (글·댓글용, 사진 업로드 생기면 늘리기)
+	request_body {
+		max_size 1MB
+	}
+
+	reverse_proxy api:8001
+}

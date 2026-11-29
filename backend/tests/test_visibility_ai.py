@@ -131,3 +131,50 @@ def test_ai_status_for_student(client, world, ai_settings):
     s = client.get("/ai/status", headers=auth(world["s1"])).json()
     assert s["allowed"] is False
     assert client.get("/ai/status").status_code == 401
+
+
+# ---------- LLM 재시도 ----------
+def test_llm_retries_once_on_timeout(monkeypatch):
+    import httpx
+    from app import llm
+
+    calls = []
+
+    class FakeClient:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def post(self, url, **k):
+            calls.append(url)
+            if len(calls) == 1:
+                raise httpx.ReadTimeout("slow")
+            req = httpx.Request("POST", url)
+            return httpx.Response(200, request=req, json={"content": [{"type": "text", "text": "초안"}]})
+
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "anthropic")
+    monkeypatch.setattr(settings, "LLM_API_KEY", "k")
+    monkeypatch.setattr(llm.httpx, "Client", FakeClient)
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    assert llm.generate("s", "p") == "초안" and len(calls) == 2
+
+
+def test_llm_no_retry_on_auth_error(monkeypatch):
+    import httpx
+    from app import llm
+
+    calls = []
+
+    class FakeClient:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def post(self, url, **k):
+            calls.append(url)
+            return httpx.Response(401, request=httpx.Request("POST", url), text="bad key")
+
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "anthropic")
+    monkeypatch.setattr(settings, "LLM_API_KEY", "k")
+    monkeypatch.setattr(llm.httpx, "Client", FakeClient)
+    with pytest.raises(llm.LLMError):
+        llm.generate("s", "p")
+    assert len(calls) == 1

@@ -16,7 +16,7 @@
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -55,12 +55,13 @@ def _set_if(db: Session, membership_id: int, allowed: tuple[str, ...], **values)
 
 
 def _officer_count(db: Session, club_id: int, exclude_membership_id: int | None = None) -> int:
-    stmt = select(func.count()).select_from(Membership).where(
+    """임원 수. 잠금 읽기(FOR UPDATE)로 최신 값을 읽어, 동시에 강등·탈퇴해도 임원이 0명이 되지 않게 함"""
+    stmt = select(Membership.membership_id).where(
         Membership.club_id == club_id, Membership.member_role == "OFFICER", Membership.status == "APPROVED"
     )
     if exclude_membership_id is not None:
         stmt = stmt.where(Membership.membership_id != exclude_membership_id)
-    return db.scalar(stmt) or 0
+    return len(db.scalars(stmt.with_for_update()).all())
 
 
 def _member_of_club_or_404(db: Session, club_id: int, membership_id: int) -> Membership:

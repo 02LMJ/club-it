@@ -18,7 +18,8 @@
 
 | 구분 | 기능 |
 |---|---|
-| 회원 | 회원가입, 로그인(JWT), 내 정보 |
+| 회원 | 회원가입(학교 메일 도메인 제한), 로그인(JWT, 시도 횟수 제한), 내 정보, **회원 탈퇴**(개인정보 삭제, 글·댓글은 "(탈퇴한 사용자)"로 남음) |
+| 운영 | 요청 로그(요청 ID·응답 시간, 개인정보 제외), 예상 못한 오류는 안전한 500 + 요청 ID, `/health`(DB 확인), 디스코드 알림(500·느린 요청·DB 장애), 운영 모드 안전 검사 |
 | 동아리 | 목록(검색·분야·모집중 필터, 삭제된 동아리 제외), 상세, 등록(OFFICER 권한 → 등록자가 임원으로 자동 등록) |
 | 가입신청 | 신청(신청서 내용), 신청 취소(CANCELED), 동아리 탈퇴(LEFT), 거절·취소·탈퇴·내보냄 후 재신청, 내 신청/가입 현황 |
 | 임원 | 신청 목록, 승인/거절(거절 사유, 승인일 기록), 부원 목록, 부원 내보내기(REMOVED), 부원↔임원 역할 변경 (마지막 임원 보호) |
@@ -102,6 +103,8 @@ uvicorn app.main:app --reload --port 8001
 | POST | `/auth/signup` | 누구나 | 회원가입 `{email, password(8자+), name}` |
 | POST | `/auth/login` | 누구나 | 로그인 → `access_token` |
 | GET | `/auth/me` | 로그인 | 내 정보 |
+| DELETE | `/auth/me` | 로그인 | 회원 탈퇴 `{password}` → 204. 마지막 임원인 동아리가 있으면 409, 비밀번호 틀리면 401 |
+| GET | `/health` | 누구나 | 서버·DB 상태 (DB 안 되면 503) |
 | GET | `/clubs?q=&category=&recruiting=&skip=&limit=` | 누구나 | 동아리 목록 |
 | GET | `/clubs/{club_id}` | 누구나 | 동아리 상세 (목록·상세 모두 `member_count`, 토큰 보내면 `is_favorite`·`my_status`·`my_role` 포함) |
 | POST | `/clubs` | OFFICER·관리자 | 동아리 등록 → 등록자 membership(OFFICER, APPROVED) 자동 생성 |
@@ -173,7 +176,9 @@ backend/
 │  ├─ schemas.py         요청/응답 JSON 형식
 │  ├─ security.py        비밀번호·토큰·권한(임원 판별)
 │  ├─ llm.py             LLM 호출 (mock/anthropic/openai/ollama)
-│  ├─ init_db.py         db/clubit_schema.sql 실행 (DB 초기화)
+│  ├─ monitoring.py      요청 로그, 요청 ID, 500 처리, 디스코드 알림
+│  ├─ init_db.py         db/clubit_schema.sql 실행 (DB 초기화, --no-sample: 더미 데이터 제외)
+│  ├─ create_admin.py    관리자 계정 만들기 (서버 첫 배포 후)
 │  ├─ seed.py            더미 계정 비밀번호 설정
 │  └─ routers/
 │     ├─ auth.py         회원
@@ -186,7 +191,9 @@ backend/
 │     └─ admin.py        관리자: OFFICER 지정·회수, 임원 목록
 ├─ db/clubit_schema.sql 테이블 생성 SQL (태수)
 ├─ db/migrations/       기존 DB에 변경분만 적용하는 SQL (날짜순 실행)
-├─ tests/               자동 테스트 (python -m pytest -q, MySQL 없이 SQLite로 실행)
+├─ tests/               자동 테스트 (python -m pytest -q, MySQL 없이 SQLite로 실행, PR마다 GitHub에서 자동 실행)
+├─ tools/               동시 요청 검사(race_check.py), 부하 테스트(locustfile.py) — tools/README.md
+├─ Dockerfile           서버 배포용 이미지 (배포 방법은 ../deploy/README.md)
 ├─ requirements.txt
 ├─ requirements-dev.txt  테스트용 (pip install -r requirements-dev.txt)
 └─ .env.example
@@ -212,8 +219,14 @@ backend/
 | `address already in use` | 이미 켜진 서버를 `Ctrl+C`로 종료 |
 | `/ai/assist` 502 | `.env`의 LLM 설정(키·모델명) 확인 |
 | `/ai/assist` 503 | `.env`의 `AI_ENABLED=false` |
+| 로그인 429 | 비밀번호를 여러 번 틀려 잠김 → `LOGIN_LOCK_MINUTES`분 뒤 재시도 (서버 재시작하면 풀림) |
+| 회원가입 400 "학교 이메일로만" | `.env`의 `ALLOWED_EMAIL_DOMAINS` 확인 (로컬은 비워두면 제한 없음) |
+| `운영 모드 설정 오류` | `APP_ENV=production`인데 `JWT_SECRET`이 약하거나 필수 값이 빠짐 → 메시지대로 `.env` 수정 |
+| 500 + `request_id` | 서버 로그에서 그 `request_id`로 검색하면 원인(traceback)이 있음 |
 
 ## 다음 단계
 - [ ] 이미지 업로드(동아리 로고·게시물 사진) 필요 여부 결정
 - [ ] RAG 기반 동아리 추천 (지도교수 제안)
-- [ ] 배포: Dockerfile → 클라우드 서버 + 클라우드 MySQL → HTTPS, `CORS_ORIGINS` 좁히기
+- [x] 배포 세트: `deploy/` (Docker Compose + Caddy HTTPS + 백업·롤백 스크립트)
+- [ ] 학교 메일 인증 코드 (지금은 도메인만 확인, 실제 메일 소유 확인은 아직)
+- [ ] 개인정보처리방침 페이지

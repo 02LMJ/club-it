@@ -5,13 +5,17 @@
 - openai    : OpenAI API   (LLM_API_KEY, LLM_MODEL 필요)
 - ollama    : 로컬/교내 서버의 Ollama (OLLAMA_URL, LLM_MODEL)
 """
+import time
+
 import httpx
 
 from app.config import settings
 
 
 class LLMError(Exception):
-    pass
+    def __init__(self, message: str, retryable: bool = False):
+        super().__init__(message)
+        self.retryable = retryable
 
 
 DEFAULT_MODELS = {
@@ -25,7 +29,21 @@ def _model() -> str:
     return settings.LLM_MODEL or DEFAULT_MODELS.get(settings.LLM_PROVIDER, "")
 
 
+RETRYABLE_STATUS = {429, 500, 502, 503, 529}
+
+
 def generate(system: str, prompt: str, max_tokens: int = 800) -> str:
+    """LLM 호출. 일시적인 실패(시간 초과, 연결 실패, 429/5xx)는 1번만 다시 시도하고, 그래도 안 되면 LLMError."""
+    try:
+        return _generate(system, prompt, max_tokens)
+    except LLMError as e:
+        if not e.retryable:
+            raise
+        time.sleep(1)
+        return _generate(system, prompt, max_tokens)
+
+
+def _generate(system: str, prompt: str, max_tokens: int) -> str:
     provider = settings.LLM_PROVIDER.lower()
     if provider == "mock":
         return _mock(prompt)
@@ -64,9 +82,12 @@ def generate(system: str, prompt: str, max_tokens: int = 800) -> str:
                 r.raise_for_status()
                 return r.json()["message"]["content"].strip()
     except httpx.HTTPStatusError as e:
-        raise LLMError(f"LLM 서버 오류 ({e.response.status_code}): {e.response.text[:200]}") from e
+        code = e.response.status_code
+        raise LLMError(f"LLM 서버 오류 ({code})", retryable=code in RETRYABLE_STATUS) from e
+    except (httpx.TimeoutException, httpx.ConnectError) as e:
+        raise LLMError("LLM 서버 응답 시간 초과 또는 연결 실패", retryable=True) from e
     except (httpx.HTTPError, KeyError, IndexError, ValueError) as e:
-        raise LLMError(f"LLM 호출 실패: {e}") from e
+        raise LLMError(f"LLM 호출 실패: {type(e).__name__}") from e
     raise LLMError(f"알 수 없는 LLM_PROVIDER: {settings.LLM_PROVIDER}")
 
 

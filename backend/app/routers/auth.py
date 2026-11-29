@@ -1,19 +1,79 @@
-"""회원가입 / 로그인 / 내 정보."""
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+"""회원가입 / 로그인 / 내 정보 / 회원 탈퇴.
+
+- 가입 이메일 도메인 제한: .env ALLOWED_EMAIL_DOMAINS (예: cbnu.ac.kr). 비워두면 제한 없음(개발용)
+- 로그인 시도 제한: 같은 IP + 이메일로 LOGIN_MAX_FAILS번 틀리면 LOGIN_LOCK_MINUTES분 동안 429
+  (서버 메모리에 기록 → 서버 재시작 시 초기화, 서버 프로세스 1개 기준)
+- 회원 탈퇴: 개인정보(이름·이메일·비밀번호·신청서 내용·즐겨찾기·알림)는 지우고,
+  작성한 게시물·댓글은 "(탈퇴한 사용자)"로 남김 (다른 사람 댓글이 달린 글이 통째로 사라지지 않게)
+"""
+import secrets
+import threading
+import time
+from collections import defaultdict
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
-from app.models import User
-from app.schemas import LoginRequest, Token, UserCreate, UserOut
-from app.security import create_access_token, get_current_user, hash_password, verify_password
+from app.models import AiRequestLog, Club, Favorite, Membership, Notification, User
+from app.schemas import AccountDelete, LoginRequest, Token, UserCreate, UserOut
+from app.security import DELETED_EMAIL_SUFFIX, create_access_token, get_current_user, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["회원"])
 
+DELETED_NAME = "(탈퇴한 사용자)"
 
+
+# ---------- 로그인 시도 제한 ----------
+class LoginLimiter:
+    def __init__(self):
+        self._fails: dict[str, list[float]] = defaultdict(list)
+        self._lock = threading.Lock()
+
+    def _recent(self, key: str, now: float) -> list[float]:
+        window = settings.LOGIN_LOCK_MINUTES * 60
+        fails = [t for t in self._fails.get(key, []) if now - t < window]
+        if fails:
+            self._fails[key] = fails
+        else:
+            self._fails.pop(key, None)
+        return fails
+
+    def retry_after(self, key: str) -> int:
+        """막혀 있으면 남은 초, 아니면 0"""
+        now = time.monotonic()
+        with self._lock:
+            fails = self._recent(key, now)
+            if len(fails) < settings.LOGIN_MAX_FAILS:
+                return 0
+            return int(settings.LOGIN_LOCK_MINUTES * 60 - (now - fails[0])) + 1
+
+    def fail(self, key: str) -> None:
+        with self._lock:
+            self._fails[key].append(time.monotonic())
+
+    def reset(self, key: str) -> None:
+        with self._lock:
+            self._fails.pop(key, None)
+
+
+login_limiter = LoginLimiter()
+
+
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+# ---------- API ----------
 @router.post("/signup", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def signup(data: UserCreate, db: Session = Depends(get_db)):
     email = data.email.lower()
+    domains = settings.allowed_domains
+    if domains and email.rsplit("@", 1)[-1] not in domains:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            f"학교 이메일({', '.join('@' + d for d in domains)})로만 가입할 수 있습니다.")
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(status.HTTP_409_CONFLICT, "이미 가입된 이메일입니다.")
     user = User(email=email, password=hash_password(data.password), name=data.name, role="STUDENT")
@@ -24,13 +84,73 @@ def signup(data: UserCreate, db: Session = Depends(get_db)):
 
 
 @router.post("/login", response_model=Token)
-def login(data: LoginRequest, db: Session = Depends(get_db)):
-    user = db.scalar(select(User).where(User.email == data.email.lower()))
+def login(data: LoginRequest, request: Request, db: Session = Depends(get_db)):
+    email = data.email.lower()
+    key = f"{_client_ip(request)}|{email}"
+    wait = login_limiter.retry_after(key)
+    if wait:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
+                            f"로그인 시도가 너무 많습니다. {wait // 60 + 1}분 뒤에 다시 시도해 주세요.",
+                            headers={"Retry-After": str(wait)})
+    user = db.scalar(select(User).where(User.email == email))
     if user is None or not verify_password(data.password, user.password):
+        login_limiter.fail(key)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다.")
+    login_limiter.reset(key)
+    request.state.user_id = user.user_id
     return Token(access_token=create_access_token(user.user_id))
 
 
 @router.get("/me", response_model=UserOut)
 def me(user: User = Depends(get_current_user)):
     return user
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+def delete_me(data: AccountDelete, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """회원 탈퇴 (앱스토어 필수 기능). 비밀번호로 본인 확인.
+    마지막 남은 임원인 동아리가 있으면 409 (다른 부원을 임원으로 지정한 뒤 탈퇴)."""
+    if not verify_password(data.password, user.password):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "비밀번호가 올바르지 않습니다.")
+    if user.role == "ADMIN":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "관리자 계정은 탈퇴할 수 없습니다.")
+
+    my_officer_clubs = db.execute(
+        select(Club.club_id, Club.club_name)
+        .join(Membership, Membership.club_id == Club.club_id)
+        .where(Membership.user_id == user.user_id, Membership.member_role == "OFFICER",
+               Membership.status == "APPROVED", Club.is_deleted.is_(False))
+        .with_for_update()
+    ).all()
+    blocked = []
+    for club_id, club_name in my_officer_clubs:
+        others = db.scalar(
+            select(Membership.membership_id).where(
+                Membership.club_id == club_id, Membership.member_role == "OFFICER",
+                Membership.status == "APPROVED", Membership.user_id != user.user_id,
+            ).limit(1)
+        )
+        if others is None:
+            blocked.append(club_name)
+    if blocked:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            f"마지막 임원인 동아리가 있습니다: {', '.join(blocked)}. 다른 부원을 임원으로 지정한 뒤 탈퇴해 주세요.")
+
+    uid = user.user_id
+    # 가입 상태 정리 + 신청서 내용 삭제
+    db.execute(update(Membership).where(Membership.user_id == uid, Membership.status == "APPROVED")
+               .values(status="LEFT", member_role="MEMBER", message=None))
+    db.execute(update(Membership).where(Membership.user_id == uid, Membership.status == "PENDING")
+               .values(status="CANCELED", message=None))
+    db.execute(update(Membership).where(Membership.user_id == uid).values(message=None))
+    db.execute(delete(Favorite).where(Favorite.user_id == uid))
+    db.execute(delete(Notification).where(Notification.user_id == uid))
+    db.execute(delete(AiRequestLog).where(AiRequestLog.user_id == uid))
+    # 계정은 남기되 개인정보를 지움 (게시물·댓글 작성자 표시용). 같은 이메일로 다시 가입 가능.
+    user.name = DELETED_NAME
+    user.email = f"deleted_{uid}_{secrets.token_hex(4)}{DELETED_EMAIL_SUFFIX}"
+    user.password = hash_password(secrets.token_urlsafe(32))
+    user.role = "STUDENT"
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
