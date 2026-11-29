@@ -94,7 +94,7 @@ def update_club(
 ):
     """동아리 정보·모집 여부 수정. 해당 동아리 임원(또는 관리자)만 가능."""
     club = get_club_or_404(db, club_id)
-    require_officer(db, user, club_id)
+    require_officer(db, user, club_id, allow_admin=True)
     changes = data.model_dump(exclude_unset=True)
     new_name = changes.get("club_name")
     if new_name and new_name != club.club_name:
@@ -117,7 +117,7 @@ def delete_club(
 ):
     """동아리 삭제 = is_deleted 를 TRUE 로 바꾸는 소프트 삭제 (클래스 문서 Club.delete())."""
     club = get_club_or_404(db, club_id)
-    require_officer(db, user, club_id)
+    require_officer(db, user, club_id, allow_admin=True)
     club.is_deleted = True
     club.recruit_status = False
     db.commit()

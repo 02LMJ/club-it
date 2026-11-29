@@ -23,8 +23,8 @@ import 'favorite_action.dart';
 
 /// S04 동아리 상세
 /// 헤더(태그·이름·멤버 수) / [소개]·[게시판] 탭 / 가입 상태별 하단 버튼
-/// 이 동아리 임원(또는 관리자)에게는 [글쓰기], 하단 [가입 신청 관리],
-/// 상단 [동아리 정보 수정]·[부원 목록] 버튼 표시
+/// 이 동아리 임원에게는 [글쓰기], 하단 [가입 신청 관리], 상단 [동아리 정보 수정]·[부원 목록] 표시
+/// 관리자에게는 [동아리 정보 수정]만 표시 (가입 관리·글쓰기·부원 조회는 동아리 자율)
 class ClubDetailScreen extends StatefulWidget {
   const ClubDetailScreen({super.key, required this.clubId});
 
@@ -69,8 +69,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
         _club = club;
         _posts = results[1] as List<Post>;
       });
-      final isAdmin = context.read<AuthProvider>().user?.isAdmin ?? false;
-      if (club.isOfficer || isAdmin) _loadPendingCount();
+      if (club.isOfficer) _loadPendingCount();
     } on ApiException catch (e) {
       if (mounted) setState(() => _errorMessage = e.message);
     } catch (_) {
@@ -172,18 +171,19 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
       child: Scaffold(
         appBar: AppBar(
           actions: [
-            if (club.isOfficer || isAdmin) ...[
+            if (club.isOfficer || isAdmin)
               IconButton(
                 tooltip: '동아리 정보 수정',
                 onPressed: () => _openEdit(club),
                 icon: const Icon(Icons.edit_note_rounded, size: 28),
               ),
+            // 부원 목록은 동아리 임원만 (관리자는 개인정보라 제외)
+            if (club.isOfficer)
               IconButton(
                 tooltip: '부원 목록',
                 onPressed: () => context.push(RoutePaths.clubMembers(club.id)),
                 icon: const Icon(Icons.groups_outlined, size: 26),
               ),
-            ],
             IconButton(
               tooltip: isFavorite ? '즐겨찾기 해제' : '즐겨찾기',
               onPressed: () => toggleFavoriteWithFeedback(context, club.id),
@@ -234,7 +234,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
             ),
           ],
         ),
-        floatingActionButton: (club.isOfficer || isAdmin)
+        floatingActionButton: club.isOfficer
             ? FloatingActionButton.extended(
                 onPressed: () => _openWrite(club),
                 backgroundColor: AppColors.primary,
@@ -243,15 +243,18 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
                 label: const Text('글쓰기'),
               )
             : null,
-        bottomNavigationBar: _BottomAction(
-          club: club,
-          isManager: club.isOfficer || isAdmin,
-          pendingCount: _pendingCount,
-          onManage: () => _openApplications(club),
-          onApply: () => _openApply(club),
-          onCancel: () => _cancelJoin(club),
-          isBusy: _isCancelling,
-        ),
+        // 관리자는 운영자 계정이라 가입 관련 하단 버튼 없음
+        bottomNavigationBar: isAdmin
+            ? null
+            : _BottomAction(
+                club: club,
+                isManager: club.isOfficer,
+                pendingCount: _pendingCount,
+                onManage: () => _openApplications(club),
+                onApply: () => _openApply(club),
+                onCancel: () => _cancelJoin(club),
+                isBusy: _isCancelling,
+              ),
       ),
     );
   }
