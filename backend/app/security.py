@@ -93,6 +93,24 @@ def is_officer(db: Session, user: User, club_id: int, *, allow_admin: bool = Fal
     return m is not None and m.member_role == "OFFICER" and m.status == "APPROVED"
 
 
+def is_member(db: Session, user: User | None, club_id: int) -> bool:
+    """동아리 부원(임원 포함, 승인된 사람) 여부. 부원 전용 글 열람 판단에 사용."""
+    if user is None:
+        return False
+    m = get_membership(db, user.user_id, club_id)
+    return m is not None and m.status == "APPROVED"
+
+
+def lock_club(db: Session, club_id: int) -> Club:
+    """동아리 행을 잠가서(SELECT ... FOR UPDATE) 같은 동아리의 임원 변경·탈퇴를 한 번에 하나씩 처리.
+    '마지막 임원' 검사를 두 요청이 동시에 통과해 임원이 0명이 되는 상황을 막습니다.
+    (MySQL에서 동작, 테스트용 SQLite에서는 잠금 없이 그냥 조회)"""
+    club = db.scalar(select(Club).where(Club.club_id == club_id).with_for_update())
+    if club is None or club.is_deleted:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "동아리를 찾을 수 없습니다.")
+    return club
+
+
 def require_officer(db: Session, user: User, club_id: int, *, allow_admin: bool = False) -> None:
     if not is_officer(db, user, club_id, allow_admin=allow_admin):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "동아리 임원만 가능합니다.")

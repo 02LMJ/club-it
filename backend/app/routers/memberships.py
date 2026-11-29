@@ -1,21 +1,38 @@
-"""가입신청 / 신청취소 / 승인·거절 / 멤버 목록 / 내 동아리."""
+"""가입신청 / 신청취소 / 승인·거절 / 부원 목록 / 탈퇴·내보내기·역할 변경 / 내 동아리.
+
+가입 상태 흐름 (models.MEMBER_STATUSES)
+  PENDING ─승인→ APPROVED ─본인 탈퇴→ LEFT
+     │                    └─임원이 내보냄→ REMOVED
+     ├─거절→ REJECTED
+     └─취소→ CANCELED
+  REJECTED·CANCELED·LEFT·REMOVED 에서는 다시 신청 가능 (UNIQUE(user_id, club_id) 때문에 같은 행을 재사용)
+
+동시 요청 대비
+- 상태를 바꿀 때는 "읽고 → 확인하고 → 저장"이 아니라, "지금 상태가 X일 때만 바꿔라"는 조건부 UPDATE를 씁니다.
+  그래서 승인과 취소가 동시에 와도 먼저 저장된 쪽만 적용되고, 늦은 쪽은 실패 응답을 받습니다.
+- 같은 사람이 동시에 두 번 신청해 UNIQUE 제약에 걸리면 500이 아니라 409로 응답합니다.
+- 임원 변경·탈퇴·내보내기는 동아리 행을 잠가서(lock_club) 하나씩 처리합니다. (마지막 임원 보호)
+"""
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Club, Membership, Notification, User
+from app.models import REAPPLY_STATUSES, Club, Membership, Notification, User
 from app.schemas import (
     ApplicationOut,
     JoinRequest,
+    MemberRemove,
+    MemberRoleUpdate,
     MembershipDecision,
     MembershipOut,
     MemberStatus,
     MyMembershipOut,
 )
-from app.security import get_club_or_404, get_current_user, get_membership, require_officer
+from app.security import get_club_or_404, get_current_user, get_membership, lock_club, require_officer
 
 router = APIRouter(tags=["가입신청"])
 
@@ -24,6 +41,42 @@ def _with_user(m: Membership, u: User) -> ApplicationOut:
     return ApplicationOut.model_validate(
         {**MembershipOut.model_validate(m).model_dump(), "user_name": u.name, "user_email": u.email}
     )
+
+
+def _set_if(db: Session, membership_id: int, allowed: tuple[str, ...], **values) -> bool:
+    """membership 상태가 allowed 중 하나일 때만 values로 바꿈. 바뀌었으면 True (조건부 UPDATE)"""
+    result = db.execute(
+        update(Membership)
+        .where(Membership.membership_id == membership_id, Membership.status.in_(allowed))
+        .values(**values)
+        .execution_options(synchronize_session=False)
+    )
+    return result.rowcount == 1
+
+
+def _officer_count(db: Session, club_id: int, exclude_membership_id: int | None = None) -> int:
+    stmt = select(func.count()).select_from(Membership).where(
+        Membership.club_id == club_id, Membership.member_role == "OFFICER", Membership.status == "APPROVED"
+    )
+    if exclude_membership_id is not None:
+        stmt = stmt.where(Membership.membership_id != exclude_membership_id)
+    return db.scalar(stmt) or 0
+
+
+def _member_of_club_or_404(db: Session, club_id: int, membership_id: int) -> Membership:
+    m = db.get(Membership, membership_id)
+    if m is None or m.club_id != club_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "신청 내역을 찾을 수 없습니다.")
+    return m
+
+
+def _notify(db: Session, user_id: int, club: Club, text: str) -> None:
+    db.add(Notification(user_id=user_id, message=f"[{club.club_name}] {text}"[:255]))
+
+
+def _reload(db: Session, m: Membership) -> Membership:
+    db.refresh(m)
+    return m
 
 
 # ----- 재학생 -----
@@ -38,30 +91,55 @@ def apply_join(
     if not club.recruit_status:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "현재 모집 중이 아닌 동아리입니다.")
     message = data.message if data else None
+    already = HTTPException(status.HTTP_409_CONFLICT, "이미 신청했거나 가입된 동아리입니다.")
     m = get_membership(db, user.user_id, club_id)
     if m:
         if m.status in ("PENDING", "APPROVED"):
-            raise HTTPException(status.HTTP_409_CONFLICT, "이미 신청했거나 가입된 동아리입니다.")
-        # 거절·취소됐던 신청은 같은 행을 재사용해 다시 신청 (UNIQUE(user_id, club_id) 때문)
-        m.status, m.member_role, m.reject_reason, m.message = "PENDING", "MEMBER", None, message
-        m.join_date = datetime.now()
-    else:
-        m = Membership(user_id=user.user_id, club_id=club_id, message=message)
-        db.add(m)
-    db.commit()
-    db.refresh(m)
-    return m
+            raise already
+        # 거절·취소·탈퇴·내보냄 상태였던 행을 다시 대기 상태로 (동시에 두 번 와도 한 번만 성공)
+        ok = _set_if(db, m.membership_id, REAPPLY_STATUSES, status="PENDING", member_role="MEMBER",
+                     reject_reason=None, message=message, join_date=datetime.now(), approved_at=None)
+        if not ok:
+            db.rollback()
+            raise already
+        db.commit()
+        return _reload(db, m)
+
+    m = Membership(user_id=user.user_id, club_id=club_id, message=message)
+    db.add(m)
+    try:
+        db.commit()
+    except IntegrityError:  # 같은 사람이 동시에 신청해 UNIQUE(user_id, club_id)에 걸린 경우
+        db.rollback()
+        raise already
+    return _reload(db, m)
 
 
 @router.post("/clubs/{club_id}/join/cancel", response_model=MembershipOut)
 def cancel_join(club_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     m = get_membership(db, user.user_id, club_id)
-    if m is None or m.status != "PENDING":
+    if m is None or not _set_if(db, m.membership_id, ("PENDING",), status="CANCELED"):
+        db.rollback()
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "취소할 수 있는 대기 중 신청이 없습니다.")
-    m.status = "CANCELED"
     db.commit()
-    db.refresh(m)
-    return m
+    return _reload(db, m)
+
+
+@router.post("/clubs/{club_id}/leave", response_model=MembershipOut)
+def leave_club(club_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """동아리 탈퇴 (본인). 마지막 남은 임원은 다른 부원을 임원으로 지정한 뒤에만 탈퇴할 수 있음."""
+    club = lock_club(db, club_id)
+    m = get_membership(db, user.user_id, club_id)
+    if m is None or m.status != "APPROVED":
+        db.rollback()
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "가입된 동아리가 아닙니다.")
+    if m.member_role == "OFFICER" and _officer_count(db, club_id, exclude_membership_id=m.membership_id) == 0:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            "마지막 임원은 탈퇴할 수 없습니다. 다른 부원을 임원으로 지정한 뒤 탈퇴해 주세요.")
+    _set_if(db, m.membership_id, ("APPROVED",), status="LEFT", member_role="MEMBER")
+    db.commit()
+    return _reload(db, m)
 
 
 @router.get("/me/memberships", response_model=list[MyMembershipOut])
@@ -115,29 +193,89 @@ def decide_application(
 ):
     club = get_club_or_404(db, club_id)
     require_officer(db, user, club_id)
-    m = db.get(Membership, membership_id)
-    if m is None or m.club_id != club_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "신청 내역을 찾을 수 없습니다.")
-    if m.status != "PENDING":
+    m = _member_of_club_or_404(db, club_id, membership_id)
+    approved = data.status == "APPROVED"
+    ok = _set_if(
+        db, membership_id, ("PENDING",),
+        status=data.status,
+        reject_reason=None if approved else data.reject_reason,
+        approved_at=datetime.now() if approved else None,
+    )
+    if not ok:  # 이미 처리됐거나, 그 사이 신청자가 취소한 경우
+        db.rollback()
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "대기 중인 신청만 처리할 수 있습니다.")
-    m.status = data.status
-    m.reject_reason = data.reject_reason if data.status == "REJECTED" else None
-    result = "승인" if data.status == "APPROVED" else "거절"
-    db.add(Notification(user_id=m.user_id, message=f"[{club.club_name}] 가입 신청이 {result}되었습니다."[:255]))
+    _notify(db, m.user_id, club, f"가입 신청이 {'승인' if approved else '거절'}되었습니다.")
     db.commit()
-    db.refresh(m)
-    return m
+    return _reload(db, m)
 
 
 @router.get("/clubs/{club_id}/members", response_model=list[ApplicationOut])
 def list_members(club_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """부원 목록 (임원 먼저, 그다음 승인일 순)"""
     get_club_or_404(db, club_id)
     require_officer(db, user, club_id)
     rows = db.execute(
         select(Membership, User)
         .join(User, User.user_id == Membership.user_id)
         .where(Membership.club_id == club_id, Membership.status == "APPROVED")
-        .order_by(Membership.member_role.desc(), User.name)
+        .order_by(Membership.member_role.desc(), Membership.approved_at, Membership.membership_id)
     ).all()
     return [_with_user(m, u) for m, u in rows]
 
+
+@router.post("/clubs/{club_id}/members/{membership_id}/remove", response_model=MembershipOut)
+def remove_member(
+    club_id: int,
+    membership_id: int,
+    data: MemberRemove | None = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """부원 내보내기 (임원). 임원은 먼저 부원으로 바꾼 뒤 내보낼 수 있음."""
+    club = lock_club(db, club_id)
+    require_officer(db, user, club_id)
+    m = _member_of_club_or_404(db, club_id, membership_id)
+    if m.user_id == user.user_id:
+        db.rollback()
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "본인은 내보낼 수 없습니다. 동아리 탈퇴를 이용해 주세요.")
+    if m.status != "APPROVED":
+        db.rollback()
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "가입된 부원만 내보낼 수 있습니다.")
+    if m.member_role == "OFFICER":
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "임원은 먼저 부원으로 변경한 뒤 내보낼 수 있습니다.")
+    reason = data.reason if data else None
+    _set_if(db, membership_id, ("APPROVED",), status="REMOVED", reject_reason=reason)
+    _notify(db, m.user_id, club, "동아리에서 내보내졌습니다." + (f" 사유: {reason}" if reason else ""))
+    db.commit()
+    return _reload(db, m)
+
+
+@router.patch("/clubs/{club_id}/members/{membership_id}/role", response_model=MembershipOut)
+def change_member_role(
+    club_id: int,
+    membership_id: int,
+    data: MemberRoleUpdate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """부원 ↔ 임원 변경 (임원, 또는 임원이 없어진 동아리를 위해 관리자).
+    마지막 남은 임원은 부원으로 바꿀 수 없음 (본인 포함)."""
+    club = lock_club(db, club_id)
+    require_officer(db, user, club_id, allow_admin=True)
+    m = _member_of_club_or_404(db, club_id, membership_id)
+    if m.status != "APPROVED":
+        db.rollback()
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "가입된 부원만 역할을 바꿀 수 있습니다.")
+    if m.member_role == data.member_role:
+        db.rollback()
+        return m
+    if data.member_role == "MEMBER" and _officer_count(db, club_id, exclude_membership_id=membership_id) == 0:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            "마지막 임원은 부원으로 바꿀 수 없습니다. 다른 부원을 먼저 임원으로 지정해 주세요.")
+    _set_if(db, membership_id, ("APPROVED",), member_role=data.member_role)
+    _notify(db, m.user_id, club,
+            "동아리 임원으로 지정되었습니다." if data.member_role == "OFFICER" else "동아리 부원으로 변경되었습니다.")
+    db.commit()
+    return _reload(db, m)

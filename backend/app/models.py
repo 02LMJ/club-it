@@ -13,8 +13,13 @@ from app.database import Base
 # ---- 값 목록 (DB에는 VARCHAR 문자열로 저장) ----
 USER_ROLES = ("STUDENT", "OFFICER", "ADMIN")
 MEMBER_ROLES = ("MEMBER", "OFFICER")
-MEMBER_STATUSES = ("PENDING", "APPROVED", "REJECTED", "CANCELED")
+# PENDING(대기) → APPROVED(승인) / REJECTED(거절) / CANCELED(신청 취소)
+# APPROVED → LEFT(본인 탈퇴) / REMOVED(임원이 내보냄)
+# REJECTED·CANCELED·LEFT·REMOVED 에서는 다시 신청 가능 (같은 행을 PENDING 으로 재사용)
+MEMBER_STATUSES = ("PENDING", "APPROVED", "REJECTED", "CANCELED", "LEFT", "REMOVED")
+REAPPLY_STATUSES = ("REJECTED", "CANCELED", "LEFT", "REMOVED")
 POST_TYPES = ("RECRUIT", "NOTICE", "PROMO")  # 모집글 / 공지사항 / 활동 홍보글
+POST_VISIBILITIES = ("PUBLIC", "MEMBERS")  # 전체 공개 / 동아리 부원 전용
 
 
 class User(Base):
@@ -54,6 +59,7 @@ class Membership(Base):
     status: Mapped[str] = mapped_column(String(20), default="PENDING", server_default="PENDING")  # [추가]
     reject_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)  # [추가]
     message: Mapped[str | None] = mapped_column(Text, nullable=True)  # [추가] 신청서 내용
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # [추가] 가입 승인일
 
 
 class Post(Base):
@@ -67,6 +73,7 @@ class Post(Base):
     content: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     post_type: Mapped[str] = mapped_column(String(20), default="NOTICE", server_default="NOTICE")  # [추가]
+    visibility: Mapped[str] = mapped_column(String(20), default="PUBLIC", server_default="PUBLIC")  # [추가]
 
 
 class Comment(Base):
@@ -101,3 +108,17 @@ class Notification(Base):
     post_id: Mapped[int | None] = mapped_column(  # [추가] 알림 눌렀을 때 이동할 게시물
         ForeignKey("post.post_id", ondelete="CASCADE"), nullable=True
     )
+
+
+class AiRequestLog(Base):
+    """[추가] AI 작성보조 호출 기록: 하루 호출 제한 + 베타 사용량 집계용 (본문은 저장하지 않음)"""
+
+    __tablename__ = "ai_request_log"
+    __table_args__ = (Index("idx_ai_log_user_created", "user_id", "created_at"),)
+
+    log_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("user.user_id", ondelete="CASCADE"))
+    club_id: Mapped[int | None] = mapped_column(ForeignKey("club.club_id", ondelete="SET NULL"), nullable=True)
+    task: Mapped[str] = mapped_column(String(20))
+    success: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

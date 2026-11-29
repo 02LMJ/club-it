@@ -47,12 +47,13 @@ CREATE TABLE membership (
     status         VARCHAR(20)  NOT NULL DEFAULT 'PENDING', -- [추가] FR05: 신청 대기/승인/거부/취소
     reject_reason  VARCHAR(500) NULL,                        -- [추가] FR05-05: 거부 사유
     message        TEXT         NULL,                        -- [추가] 화면정의서 그림27: 신청서 내용(가입 사유)
+    approved_at    DATETIME     NULL,                        -- [추가] 가입 승인일 (join_date 는 신청일)
     PRIMARY KEY (membership_id),
     UNIQUE KEY uq_membership_user_club (user_id, club_id),   -- [추가] 중복 신청 방지 (취소 후 재신청은 같은 행을 PENDING 으로 갱신)
     CONSTRAINT fk_membership_user FOREIGN KEY (user_id) REFERENCES user(user_id) ON DELETE CASCADE,
     CONSTRAINT fk_membership_club FOREIGN KEY (club_id) REFERENCES club(club_id) ON DELETE CASCADE,
     CONSTRAINT ck_membership_role   CHECK (member_role IN ('MEMBER','OFFICER')),
-    CONSTRAINT ck_membership_status CHECK (status IN ('PENDING','APPROVED','REJECTED','CANCELED'))
+    CONSTRAINT ck_membership_status CHECK (status IN ('PENDING','APPROVED','REJECTED','CANCELED','LEFT','REMOVED'))  -- [추가] LEFT 본인 탈퇴, REMOVED 임원이 내보냄
 ) ENGINE=InnoDB;
 
 -- 4. POST ------------------------------------------------------
@@ -64,11 +65,13 @@ CREATE TABLE post (
     content     TEXT         NOT NULL,
     created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     post_type   VARCHAR(20)  NOT NULL DEFAULT 'NOTICE',      -- [추가] RECRUIT(모집글) / NOTICE(공지사항) / PROMO(활동 홍보글)
+    visibility  VARCHAR(20)  NOT NULL DEFAULT 'PUBLIC',      -- [추가] PUBLIC(전체 공개) / MEMBERS(동아리 부원 전용)
     PRIMARY KEY (post_id),
     KEY idx_post_club_created (club_id, created_at),         -- [추가] FR10-04: 동아리별 최신순 조회용
     CONSTRAINT fk_post_user FOREIGN KEY (user_id) REFERENCES user(user_id) ON DELETE CASCADE,
     CONSTRAINT fk_post_club FOREIGN KEY (club_id) REFERENCES club(club_id) ON DELETE CASCADE,
-    CONSTRAINT ck_post_type CHECK (post_type IN ('RECRUIT','NOTICE','PROMO'))
+    CONSTRAINT ck_post_type CHECK (post_type IN ('RECRUIT','NOTICE','PROMO')),
+    CONSTRAINT ck_post_visibility CHECK (visibility IN ('PUBLIC','MEMBERS'))
 ) ENGINE=InnoDB;
 
 -- 5. COMMENT ---------------------------------------------------
@@ -109,6 +112,21 @@ CREATE TABLE notification (
     CONSTRAINT fk_notification_post FOREIGN KEY (post_id) REFERENCES post(post_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+-- 8. AI_REQUEST_LOG -------------------------------------------- [추가]
+-- AI 작성보조 호출 기록: 사용자별 하루 호출 제한 + 베타 기간 사용량 집계 (본문은 저장하지 않음)
+CREATE TABLE ai_request_log (
+    log_id      INT          NOT NULL AUTO_INCREMENT,
+    user_id     INT          NOT NULL,
+    club_id     INT          NULL,
+    task        VARCHAR(20)  NOT NULL,                       -- title / draft / improve / summary
+    success     BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (log_id),
+    KEY idx_ai_log_user_created (user_id, created_at),
+    CONSTRAINT fk_ai_log_user FOREIGN KEY (user_id) REFERENCES user(user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_ai_log_club FOREIGN KEY (club_id) REFERENCES club(club_id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
 -- ===================== 더미 데이터 =====================
 -- password 는 자리표시 문자열입니다. 이 계정들로는 로그인되지 않으니,
 -- 로그인 테스트는 회원가입 API 로 계정을 새로 만들어서 하세요.
@@ -128,20 +146,21 @@ INSERT INTO club (club_name, description, category, recruit_status) VALUES
 ('CERT',   '정보보안 스터디 동아리',       '학술', TRUE);
 
 -- 임원: 동아리를 등록한 사람은 member_role='OFFICER', status='APPROVED' 로 membership 에 들어갑니다.
-INSERT INTO membership (user_id, club_id, member_role, status, message, reject_reason) VALUES
-(2, 1, 'OFFICER', 'APPROVED', NULL, NULL),
-(2, 2, 'OFFICER', 'APPROVED', NULL, NULL),
-(3, 3, 'OFFICER', 'APPROVED', NULL, NULL),
-(3, 4, 'OFFICER', 'APPROVED', NULL, NULL),
-(4, 1, 'MEMBER',  'PENDING',  '프로그래밍을 배우고 싶습니다.', NULL),
-(5, 1, 'MEMBER',  'APPROVED', '스터디에 참여하고 싶습니다.',   NULL),
-(6, 1, 'MEMBER',  'REJECTED', '관심이 있어 지원합니다.',       '이번 학기 모집 정원 마감'),
-(4, 3, 'MEMBER',  'PENDING',  '봉사 활동에 관심이 많습니다.',  NULL);
+INSERT INTO membership (user_id, club_id, member_role, status, message, reject_reason, approved_at) VALUES
+(2, 1, 'OFFICER', 'APPROVED', NULL, NULL, NOW()),
+(2, 2, 'OFFICER', 'APPROVED', NULL, NULL, NOW()),
+(3, 3, 'OFFICER', 'APPROVED', NULL, NULL, NOW()),
+(3, 4, 'OFFICER', 'APPROVED', NULL, NULL, NOW()),
+(4, 1, 'MEMBER',  'PENDING',  '프로그래밍을 배우고 싶습니다.', NULL, NULL),
+(5, 1, 'MEMBER',  'APPROVED', '스터디에 참여하고 싶습니다.',   NULL, NOW()),
+(6, 1, 'MEMBER',  'REJECTED', '관심이 있어 지원합니다.',       '이번 학기 모집 정원 마감', NULL),
+(4, 3, 'MEMBER',  'PENDING',  '봉사 활동에 관심이 많습니다.',  NULL, NULL);
 
-INSERT INTO post (user_id, club_id, title, content, post_type) VALUES
-(2, 1, 'CATS 신입 부원 모집', '컴퓨터공학 관심 있는 누구나 지원 가능합니다.', 'RECRUIT'),
-(2, 1, '이번 주 스터디 공지', '목요일 저녁 7시 공학관에서 진행합니다.',       'NOTICE'),
-(3, 3, 'IPSE 봉사활동 안내',  '11월 첫째 주 토요일 봉사 활동이 있습니다.',      'NOTICE');
+INSERT INTO post (user_id, club_id, title, content, post_type, visibility) VALUES
+(2, 1, 'CATS 신입 부원 모집', '컴퓨터공학 관심 있는 누구나 지원 가능합니다.', 'RECRUIT', 'PUBLIC'),
+(2, 1, '이번 주 스터디 공지', '목요일 저녁 7시 공학관에서 진행합니다.',       'NOTICE',  'PUBLIC'),
+(3, 3, 'IPSE 봉사활동 안내',  '11월 첫째 주 토요일 봉사 활동이 있습니다.',      'NOTICE',  'PUBLIC'),
+(2, 1, '12월 회비 안내',      '12월 회비는 1만원입니다. 부원 전용 공지입니다.', 'NOTICE',  'MEMBERS');
 
 INSERT INTO comment (user_id, post_id, content) VALUES
 (4, 1, '지원하고 싶습니다!'),

@@ -1,15 +1,24 @@
-"""LLM 기반 콘텐츠 작성 보조: 제목추천 / 본문초안 / 문장개선 / 요약."""
+"""LLM 기반 콘텐츠 작성 보조: 제목추천 / 본문초안 / 문장개선 / 요약.
+
+사용 조건
+- 서버 설정 AI_ENABLED=true 일 때만 동작 (false면 503, 앱은 /ai/status 를 보고 버튼을 숨김)
+- 동아리 임원과 관리자만 사용 가능. club_id를 보내면 그 동아리의 임원이어야 함
+- 사용자당 하루 AI_DAILY_LIMIT 회 (성공한 호출만 셈, 날짜는 서버 시간 기준 자정에 초기화)
+- 호출 기록은 ai_request_log 에 남김 (본문은 저장하지 않음): 하루 제한 + 베타 기간 사용량 집계용
+"""
 import re
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
 from app.llm import LLMError, generate
-from app.models import User
-from app.schemas import POST_TYPE_LABELS, AssistRequest, AssistResponse
-from app.security import get_club_or_404, get_current_user
+from app.models import AiRequestLog, Membership, User
+from app.schemas import POST_TYPE_LABELS, AiStatus, AssistRequest, AssistResponse
+from app.security import get_club_or_404, get_current_user, is_officer
 
 router = APIRouter(prefix="/ai", tags=["LLM 작성보조"])
 
@@ -34,18 +43,68 @@ def _build_prompt(req: AssistRequest, club_info: str) -> str:
     return f"{base}\n아래 글을 앱 목록 미리보기용으로 2~3문장 요약해줘.\n\n원문:\n{req.text}"
 
 
+def _is_any_officer(db: Session, user: User) -> bool:
+    if user.role == "ADMIN":
+        return True
+    return db.scalar(
+        select(Membership.membership_id).where(
+            Membership.user_id == user.user_id, Membership.member_role == "OFFICER", Membership.status == "APPROVED"
+        ).limit(1)
+    ) is not None
+
+
+def _used_today(db: Session, user_id: int) -> int:
+    start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    return db.scalar(
+        select(func.count()).select_from(AiRequestLog).where(
+            AiRequestLog.user_id == user_id, AiRequestLog.success.is_(True), AiRequestLog.created_at >= start
+        )
+    ) or 0
+
+
+@router.get("/status", response_model=AiStatus)
+def ai_status(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """앱이 AI 버튼을 보여줄지 결정: enabled && allowed 일 때만 표시"""
+    limit = settings.AI_DAILY_LIMIT
+    return AiStatus(
+        enabled=settings.AI_ENABLED,
+        allowed=_is_any_officer(db, user),
+        daily_limit=limit,
+        remaining_today=max(0, limit - _used_today(db, user.user_id)),
+    )
+
+
 @router.post("/assist", response_model=AssistResponse)
 def assist(req: AssistRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    if req.task != "draft" and not req.text.strip():
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "text에 대상 본문을 입력해주세요.")
-    club_info = ""
+    if not settings.AI_ENABLED:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "AI 작성보조 기능이 꺼져 있습니다.")
     if req.club_id is not None:
         c = get_club_or_404(db, req.club_id)
+        if not is_officer(db, user, req.club_id, allow_admin=True):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "이 동아리의 임원만 AI 작성보조를 쓸 수 있습니다.")
+    elif not _is_any_officer(db, user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "동아리 임원만 AI 작성보조를 쓸 수 있습니다.")
+    if req.task != "draft" and not req.text.strip():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "text에 대상 본문을 입력해주세요.")
+    used = _used_today(db, user.user_id)
+    if used >= settings.AI_DAILY_LIMIT:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
+                            f"오늘 AI 사용 횟수({settings.AI_DAILY_LIMIT}회)를 모두 썼습니다. 내일 다시 이용해 주세요.")
+    club_info = ""
+    if req.club_id is not None:
         club_info = f"동아리: {c.club_name} (분야: {c.category or '미지정'})\n소개: {c.description or '없음'}\n"
+
+    def log(success: bool) -> None:
+        db.add(AiRequestLog(user_id=user.user_id, club_id=req.club_id, task=req.task,
+                            success=success, created_at=datetime.now()))
+        db.commit()
+
     try:
         text = generate(SYSTEM, _build_prompt(req, club_info))
     except LLMError as e:
+        log(False)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e))
+    log(True)
     suggestions: list[str] = []
     if req.task == "title":
         # 앞에 붙은 번호·기호("1. ", "- ", "2) ")만 떼고, 제목 안·끝의 숫자와 괄호는 그대로 둠
@@ -54,4 +113,5 @@ def assist(req: AssistRequest, db: Session = Depends(get_db), user: User = Depen
             for s in text.splitlines()
             if s.strip()
         ][:5]
-    return AssistResponse(task=req.task, result=text, suggestions=suggestions, provider=settings.LLM_PROVIDER)
+    return AssistResponse(task=req.task, result=text, suggestions=suggestions, provider=settings.LLM_PROVIDER,
+                          remaining_today=max(0, settings.AI_DAILY_LIMIT - used - 1))

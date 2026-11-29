@@ -12,7 +12,9 @@ clubit_schema.sql의 더미 계정은 비밀번호가 자리표시 문자열이�
 DB가 비어 있으면(더미 데이터 없이 테이블만 만든 경우) 위 관리자·임원 계정과 동아리 1개를 직접 만듭니다.
 여러 번 실행해도 괜찮습니다.
 """
-from sqlalchemy import select
+from datetime import datetime
+
+from sqlalchemy import select, update
 
 from app.database import SessionLocal
 from app.models import Club, Membership, User
@@ -36,9 +38,13 @@ def main():
             club = Club(club_name="CATS", category="학술", description="컴퓨터공학 기반 학술 동아리", recruit_status=True)
             db.add_all([admin, officer, club])
             db.flush()
-            db.add(Membership(user_id=officer.user_id, club_id=club.club_id, member_role="OFFICER", status="APPROVED"))
+            db.add(Membership(user_id=officer.user_id, club_id=club.club_id, member_role="OFFICER", status="APPROVED",
+                              approved_at=datetime.now()))
             print("빈 DB라서 기본 계정과 동아리를 만들었습니다.")
 
+        # 승인일이 비어 있는 기존 부원은 신청일을 승인일로 채움 (approved_at 추가 이전 데이터)
+        db.execute(update(Membership).where(Membership.status == "APPROVED", Membership.approved_at.is_(None))
+                   .values(approved_at=Membership.join_date))
         db.commit()
         print(f"테스트 계정 준비 완료 (비밀번호 설정 {len(users)}명, 비밀번호: {TEST_PASSWORD})")
     finally:

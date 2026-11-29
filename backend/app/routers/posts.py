@@ -1,31 +1,68 @@
 """게시물 / 댓글 CRUD + 새 게시물 알림.
 
 권한
-- 게시물 조회·댓글 조회: 누구나
-- 게시물 작성: 해당 동아리 임원 (모집글·공지·홍보글)
+- 게시물 조회·댓글 조회: 누구나 (부원 전용 글은 그 동아리 부원과 관리자만)
+- 게시물 작성: 해당 동아리 임원 (모집글·공지·홍보글, 전체 공개/부원 전용 선택)
 - 게시물 수정: 작성자 / 삭제: 작성자, 동아리 임원, 관리자
-- 댓글 작성: 로그인 사용자 / 수정: 작성자 / 삭제: 작성자, 동아리 임원, 관리자
+- 댓글 작성: 로그인 사용자 (부원 전용 글은 부원만) / 수정: 작성자 / 삭제: 작성자, 동아리 임원, 관리자
+
+부원 전용(MEMBERS) 글
+- 목록: 부원이 아니면 locked=true, 제목·내용을 숨겨서 내려줌 (앱에서 자물쇠 표시)
+- 상세·댓글: 로그인 안 했으면 401, 부원이 아니면 403
+- 새 글 알림: 즐겨찾기 알림 대상이 아니라 그 동아리 부원 전체에게
 """
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Comment, Favorite, Notification, Post, User
+from app.models import Comment, Favorite, Membership, Notification, Post, User
 from app.schemas import POST_TYPE_LABELS, CommentCreate, CommentOut, PostCreate, PostOut, PostType, PostUpdate
-from app.security import get_club_or_404, get_current_user, is_officer, require_officer
+from app.security import (
+    get_club_or_404,
+    get_current_user,
+    get_optional_user,
+    is_member,
+    is_officer,
+    require_officer,
+)
+
+LOCKED_TITLE = "부원 전용 게시물입니다"
 
 router = APIRouter(tags=["게시물·댓글"])
 
 
 # ---------- 도우미 ----------
+def _can_read(db: Session, post: Post, user: User | None) -> bool:
+    if post.visibility != "MEMBERS":
+        return True
+    if user is not None and user.role == "ADMIN":
+        return True
+    return is_member(db, user, post.club_id)
+
+
+def _require_read(db: Session, post: Post, user: User | None) -> None:
+    if _can_read(db, post, user):
+        return
+    if user is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "로그인이 필요합니다.")
+    raise HTTPException(status.HTTP_403_FORBIDDEN, "동아리 부원만 볼 수 있는 게시물입니다.")
+
+
+def _to_out(post: Post, author_name: str, comment_count: int, readable: bool = True) -> PostOut:
+    return PostOut(
+        post_id=post.post_id, club_id=post.club_id, user_id=post.user_id, author_name=author_name,
+        post_type=post.post_type, visibility=post.visibility, locked=not readable,
+        title=post.title if readable else LOCKED_TITLE,
+        content=post.content if readable else "",
+        created_at=post.created_at, comment_count=comment_count if readable else 0,
+    )
+
+
 def _post_out(db: Session, post: Post) -> PostOut:
     author = db.get(User, post.user_id)
     count = db.scalar(select(func.count()).select_from(Comment).where(Comment.post_id == post.post_id))
-    return PostOut.model_validate(
-        {**{c: getattr(post, c) for c in ("post_id", "club_id", "user_id", "post_type", "title", "content", "created_at")},
-         "author_name": author.name if author else "(탈퇴)", "comment_count": count or 0}
-    )
+    return _to_out(post, author.name if author else "(탈퇴)", count or 0)
 
 
 def _comment_out(c: Comment, author_name: str) -> CommentOut:
@@ -49,8 +86,10 @@ def list_posts(
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
+    user: User | None = Depends(get_optional_user),
 ):
     get_club_or_404(db, club_id)
+    can_read_members = (user is not None and user.role == "ADMIN") or is_member(db, user, club_id)
     comment_count = (
         select(func.count()).select_from(Comment).where(Comment.post_id == Post.post_id).scalar_subquery()
     )
@@ -65,8 +104,7 @@ def list_posts(
         stmt.order_by(Post.created_at.desc(), Post.post_id.desc()).offset(skip).limit(limit)
     ).all()
     return [
-        PostOut(post_id=p.post_id, club_id=p.club_id, user_id=p.user_id, author_name=name, post_type=p.post_type, title=p.title,
-                content=p.content, created_at=p.created_at, comment_count=cnt or 0)
+        _to_out(p, name, cnt or 0, readable=p.visibility != "MEMBERS" or can_read_members)
         for p, name, cnt in rows
     ]
 
@@ -75,17 +113,25 @@ def list_posts(
 def create_post(club_id: int, data: PostCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     club = get_club_or_404(db, club_id)
     require_officer(db, user, club_id)
-    post = Post(user_id=user.user_id, club_id=club_id, post_type=data.post_type,
+    post = Post(user_id=user.user_id, club_id=club_id, post_type=data.post_type, visibility=data.visibility,
                 title=data.title, content=data.content)
     db.add(post)
     db.flush()  # post_id를 알림에 넣기 위해 먼저 번호 받기
 
-    # 새 게시물 알림: 이 동아리를 즐겨찾기하고 알림을 켠 사용자에게 (작성자 제외)
-    receivers = db.scalars(
-        select(Favorite.user_id).where(
-            Favorite.club_id == club_id, Favorite.notify_enabled.is_(True), Favorite.user_id != user.user_id
-        )
-    ).all()
+    if data.visibility == "MEMBERS":
+        # 부원 전용 글: 그 동아리 부원 전체에게 (작성자 제외)
+        receivers = db.scalars(
+            select(Membership.user_id).where(
+                Membership.club_id == club_id, Membership.status == "APPROVED", Membership.user_id != user.user_id
+            )
+        ).all()
+    else:
+        # 전체 공개 글: 이 동아리를 즐겨찾기하고 알림을 켠 사용자에게 (작성자 제외)
+        receivers = db.scalars(
+            select(Favorite.user_id).where(
+                Favorite.club_id == club_id, Favorite.notify_enabled.is_(True), Favorite.user_id != user.user_id
+            )
+        ).all()
     msg = f"[{club.club_name}] 새 {POST_TYPE_LABELS[data.post_type]}: {data.title}"[:255]
     db.add_all([Notification(user_id=uid, message=msg, post_id=post.post_id) for uid in receivers])
 
@@ -95,8 +141,10 @@ def create_post(club_id: int, data: PostCreate, db: Session = Depends(get_db), u
 
 
 @router.get("/posts/{post_id}", response_model=PostOut)
-def get_post(post_id: int, db: Session = Depends(get_db)):
-    return _post_out(db, _get_post_or_404(db, post_id))
+def get_post(post_id: int, db: Session = Depends(get_db), user: User | None = Depends(get_optional_user)):
+    post = _get_post_or_404(db, post_id)
+    _require_read(db, post, user)
+    return _post_out(db, post)
 
 
 @router.patch("/posts/{post_id}", response_model=PostOut)
@@ -126,8 +174,8 @@ def delete_post(post_id: int, db: Session = Depends(get_db), user: User = Depend
 
 # ---------- 댓글 ----------
 @router.get("/posts/{post_id}/comments", response_model=list[CommentOut])
-def list_comments(post_id: int, db: Session = Depends(get_db)):
-    _get_post_or_404(db, post_id)
+def list_comments(post_id: int, db: Session = Depends(get_db), user: User | None = Depends(get_optional_user)):
+    _require_read(db, _get_post_or_404(db, post_id), user)
     rows = db.execute(
         select(Comment, User.name)
         .join(User, User.user_id == Comment.user_id)
@@ -139,7 +187,7 @@ def list_comments(post_id: int, db: Session = Depends(get_db)):
 
 @router.post("/posts/{post_id}/comments", response_model=CommentOut, status_code=status.HTTP_201_CREATED)
 def create_comment(post_id: int, data: CommentCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    _get_post_or_404(db, post_id)
+    _require_read(db, _get_post_or_404(db, post_id), user)
     c = Comment(user_id=user.user_id, post_id=post_id, content=data.content)
     db.add(c)
     db.commit()
@@ -154,6 +202,7 @@ def update_comment(comment_id: int, data: CommentCreate, db: Session = Depends(g
         raise HTTPException(status.HTTP_404_NOT_FOUND, "댓글을 찾을 수 없습니다.")
     if c.user_id != user.user_id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "작성자만 수정할 수 있습니다.")
+    _require_read(db, _get_post_or_404(db, c.post_id), user)  # 탈퇴 후에는 부원 전용 글의 댓글 수정 불가 (삭제는 가능)
     c.content = data.content
     db.commit()
     db.refresh(c)
