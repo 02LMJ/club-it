@@ -38,18 +38,39 @@ class ClubProvider extends ChangeNotifier {
   }
 
   /// 검색어 + 카테고리 + 모집 중 필터가 모두 적용된 동아리 목록
+  /// 검색어 + 카테고리 + 모집 중 필터가 모두 적용된 동아리 목록
+  /// 검색어가 있으면 정확도순: 이름이 검색어로 시작 > 이름에 포함 > 분야 > 소개
   List<Club> get filteredClubs {
     final keyword = _keyword.trim().toLowerCase();
-    return _clubs.where((club) {
+
+    final filtered = _clubs.where((club) {
       if (_selectedCategory != null && club.category != _selectedCategory) {
         return false;
       }
       if (_recruitingOnly && !club.isRecruiting) return false;
-      if (keyword.isEmpty) return true;
-      return club.name.toLowerCase().contains(keyword) ||
-          club.category.toLowerCase().contains(keyword) ||
-          club.description.toLowerCase().contains(keyword);
+      return keyword.isEmpty || _matchRank(club, keyword) < 4;
     }).toList();
+
+    if (keyword.isEmpty) return filtered;
+
+    // 같은 순위끼리는 원래 순서 유지
+    final order = {for (var i = 0; i < filtered.length; i++) filtered[i]: i};
+    filtered.sort((a, b) {
+      final byRank =
+          _matchRank(a, keyword).compareTo(_matchRank(b, keyword));
+      return byRank != 0 ? byRank : order[a]!.compareTo(order[b]!);
+    });
+    return filtered;
+  }
+
+  /// 검색 정확도 (작을수록 위): 0 이름 시작, 1 이름 포함, 2 분야, 3 소개, 4 없음
+  int _matchRank(Club club, String keyword) {
+    final name = club.name.toLowerCase();
+    if (name.startsWith(keyword)) return 0;
+    if (name.contains(keyword)) return 1;
+    if (club.category.toLowerCase().contains(keyword)) return 2;
+    if (club.description.toLowerCase().contains(keyword)) return 3;
+    return 4;
   }
 
   List<Club> get favoriteClubs =>
