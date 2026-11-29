@@ -22,6 +22,7 @@ class RoutePaths {
   static String clubMembers(int clubId) => '/clubs/$clubId/members';
   static String clubEdit(int clubId) => '/clubs/$clubId/edit';
   static const clubNew = '/clubs/new';
+  static const admin = '/admin';
   static String postEdit(int postId) => '/posts/$postId/edit';
 
   // 개발용

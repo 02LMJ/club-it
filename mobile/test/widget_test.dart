@@ -7,6 +7,8 @@ import 'package:mobile/app.dart';
 import 'package:mobile/core/network/api_exception.dart';
 import 'package:mobile/core/storage/token_storage.dart';
 import 'package:mobile/data/models/user.dart';
+import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/data/repositories/admin_repository.dart';
 import 'package:mobile/data/repositories/ai_repository.dart';
 import 'package:mobile/data/repositories/auth_repository.dart';
 import 'package:mobile/data/repositories/club_admin_repository.dart';
@@ -14,6 +16,7 @@ import 'package:mobile/data/repositories/club_repository.dart';
 import 'package:mobile/data/repositories/membership_repository.dart';
 import 'package:mobile/data/repositories/notification_repository.dart';
 import 'package:mobile/data/repositories/post_repository.dart';
+import 'package:mobile/features/admin/admin_screen.dart';
 import 'package:mobile/features/auth/auth_provider.dart';
 import 'package:mobile/features/club/club_provider.dart';
 import 'package:mobile/features/mypage/membership_provider.dart';
@@ -70,6 +73,7 @@ Future<void> pumpApp(WidgetTester tester) async {
         Provider<ClubAdminRepository>(
           create: (_) => MockClubAdminRepository(),
         ),
+        Provider<AdminRepository>(create: (_) => MockAdminRepository()),
       ],
       child: const ClubItApp(),
     ),
@@ -595,5 +599,51 @@ void main() {
     await tester.tap(find.byTooltip('동아리 정보 수정'));
     await tester.pumpAndSettle();
     expect(find.text('동아리 삭제'), findsNothing);
+  });
+
+  testWidgets('관리자는 사용자를 검색하고 동아리 등록 권한을 부여·회수할 수 있다',
+      (tester) async {
+    // 테스트 로그인 계정은 학생이라, 관리자 화면만 따로 띄워서 확인
+    await tester.pumpWidget(
+      Provider<AdminRepository>(
+        create: (_) => MockAdminRepository(),
+        child: MaterialApp(theme: AppTheme.light, home: const AdminScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('사용자 4명'), findsOneWidget);
+
+    // 이름으로 검색
+    await tester.enterText(find.byType(TextField), '최학생');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('사용자 1명'), findsOneWidget);
+
+    // 권한 부여 → 등록 권한 배지 + [권한 회수]
+    await tester.tap(find.text('권한 부여'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '부여'));
+    await tester.pumpAndSettle();
+    expect(find.text('최학생님에게 동아리 등록 권한을 부여했어요.'), findsOneWidget);
+    expect(find.text('권한 회수'), findsOneWidget);
+
+    // 등록 권한 현황 탭에 나타남
+    await tester.tap(find.text('등록 권한 현황'));
+    await tester.pumpAndSettle();
+    expect(find.text('최학생'), findsOneWidget);
+    expect(find.text('CATS'), findsOneWidget); // 김임원의 동아리
+
+    // 다시 사용자 탭에서 회수
+    await tester.tap(find.text('사용자'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '최학생');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('권한 회수'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '회수'));
+    await tester.pumpAndSettle();
+    expect(find.text('권한 부여'), findsOneWidget);
   });
 }

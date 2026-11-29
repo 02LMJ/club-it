@@ -73,7 +73,11 @@ class MyScreen extends StatelessWidget {
             ),
             const SizedBox(height: AppSizes.gapXL),
 
-            ..._buildMemberships(context, memberships),
+            // 관리자는 동아리 가입 대신 관리 기능을 위에 크게
+            if (user?.isAdmin ?? false)
+              const _AdminCard()
+            else
+              ..._buildMemberships(context, memberships),
 
             const SizedBox(height: AppSizes.gapXL),
             AppCard(
@@ -228,6 +232,45 @@ class _MembershipTile extends StatelessWidget {
                   style: AppTextStyles.bodySecondary),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 관리자 전용: 관리자 메뉴로 가는 카드
+class _AdminCard extends StatelessWidget {
+  const _AdminCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      onTap: () => context.push(RoutePaths.admin),
+      child: Row(
+        children: [
+          const CircleAvatar(
+            radius: 26,
+            backgroundColor: AppColors.tagBackground,
+            child: Icon(
+              Icons.admin_panel_settings_outlined,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(width: AppSizes.gapL),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('관리자 메뉴', style: AppTextStyles.subtitle),
+                const SizedBox(height: 2),
+                Text(
+                  '사용자 검색 · 동아리 등록 권한 관리',
+                  style: AppTextStyles.bodySecondary,
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded, color: AppColors.textHint),
         ],
       ),
     );

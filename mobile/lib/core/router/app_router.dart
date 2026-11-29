@@ -7,6 +7,7 @@ import '../../features/auth/welcome_screen.dart';
 import '../../features/club/club_apply_screen.dart';
 import '../../features/club/club_detail_screen.dart';
 import '../../features/club/club_list_screen.dart';
+import '../../features/admin/admin_screen.dart';
 import '../../features/club_admin/applications_screen.dart';
 import '../../features/club_admin/club_form_screen.dart';
 import '../../features/club_admin/members_screen.dart';
@@ -28,6 +29,7 @@ import 'route_paths.dart';
 /// /clubs/:id/applications    가입 신청 관리 (임원)
 /// /clubs/:id/members         부원 목록 (임원)
 /// /clubs/new, /clubs/:id/edit 동아리 등록 / 정보 수정·삭제
+/// /admin                     관리자 메뉴
 GoRouter createRouter(AuthProvider auth) {
   return GoRouter(
     initialLocation: RoutePaths.home,
@@ -92,6 +94,11 @@ GoRouter createRouter(AuthProvider auth) {
       ),
 
       // 상세 화면
+      // 관리자 메뉴 (시스템 관리자만, 서버에서도 관리자 확인)
+      GoRoute(
+        path: RoutePaths.admin,
+        builder: (context, state) => const AdminScreen(),
+      ),
       // 동아리 등록 (OFFICER 권한) — '/clubs/:clubId'보다 먼저 있어야 'new'가 번호로 읽히지 않음
       GoRoute(
         path: RoutePaths.clubNew,
