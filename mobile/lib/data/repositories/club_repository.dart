@@ -82,6 +82,9 @@ class MockClubRepository implements ClubRepository {
   /// 가짜 가입 상태 (clubId → PENDING / CANCELED)
   final Map<int, String> _statuses = {};
 
+  /// 가짜 즐겨찾기 (서버처럼 상세를 다시 불러와도 유지되도록)
+  final Set<int> _favorites = {};
+
   @override
   Future<List<Club>> fetchClubs() async {
     // 네트워크 지연 흉내
@@ -92,8 +95,10 @@ class MockClubRepository implements ClubRepository {
   @override
   Future<Club> fetchClub(int clubId) async {
     final club = mockClubs.firstWhere((c) => c.id == clubId);
-    final status = _statuses[clubId];
-    return status == null ? club : club.copyWith(myStatus: status);
+    return club.copyWith(
+      myStatus: _statuses[clubId],
+      isFavorite: _favorites.contains(clubId),
+    );
   }
 
   @override
@@ -102,10 +107,10 @@ class MockClubRepository implements ClubRepository {
   }
 
   @override
-  Future<void> addFavorite(int clubId) async {}
+  Future<void> addFavorite(int clubId) async => _favorites.add(clubId);
 
   @override
-  Future<void> removeFavorite(int clubId) async {}
+  Future<void> removeFavorite(int clubId) async => _favorites.remove(clubId);
 
   @override
   Future<void> applyJoin(int clubId, {String? message}) async {

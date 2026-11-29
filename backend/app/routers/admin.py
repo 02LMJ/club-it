@@ -1,6 +1,6 @@
 """시스템관리자: 사용자 목록 / OFFICER(동아리 등록 권한) 지정·회수 / 임원 목록 (FR11)."""
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import or_, select, update
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -29,19 +29,14 @@ def list_users(
 
 @router.patch("/users/{user_id}/role", response_model=UserOut)
 def change_role(user_id: int, data: RoleUpdate, db: Session = Depends(get_db)):
-    """OFFICER 지정 또는 STUDENT로 회수. 회수 시 소속 동아리의 임원 권한도 즉시 MEMBER로 내림 (FR11-01)."""
+    """OFFICER(동아리 등록 권한) 지정 또는 STUDENT로 회수.
+    회수해도 이미 임원인 동아리의 임원 권한은 그대로 유지 (새 동아리 등록만 막음)."""
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "사용자를 찾을 수 없습니다.")
     if user.role == "ADMIN":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "관리자 계정의 권한은 변경할 수 없습니다.")
     user.role = data.role
-    if data.role == "STUDENT":
-        db.execute(
-            update(Membership)
-            .where(Membership.user_id == user_id, Membership.member_role == "OFFICER")
-            .values(member_role="MEMBER")
-        )
     db.commit()
     db.refresh(user)
     return user
