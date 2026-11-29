@@ -12,10 +12,11 @@ import '../../features/club_admin/applications_screen.dart';
 import '../../features/club_admin/club_form_screen.dart';
 import '../../features/club_admin/members_screen.dart';
 import '../../features/dev/design_preview_screen.dart';
-import '../../features/favorite/favorite_screen.dart';
+import '../../features/my_clubs/my_clubs_screen.dart';
 import '../../features/mypage/my_screen.dart';
 import '../../features/notification/notification_screen.dart';
 import '../../features/post/post_detail_screen.dart';
+import '../../features/recommend/recommend_screen.dart';
 import '../../features/post/post_edit_screen.dart';
 import '../../features/shell/main_shell.dart';
 import 'route_paths.dart';
@@ -23,7 +24,8 @@ import 'route_paths.dart';
 /// 앱 전체 화면 이동 규칙.
 ///
 /// /welcome, /login, /signup  로그인 전 화면
-/// /, /favorites, ...         하단 탭 4개 (MainShell 안에서 열림)
+/// /, /my-clubs, /recommend, /my  하단 탭 4개 (MainShell 안에서 열림)
+/// /notifications             알림 (홈 오른쪽 위 🔔)
 /// /clubs/:id, /posts/:id     상세 화면 (하단 탭 없이 전체 화면)
 /// /clubs/:id/posts/new       게시물 작성, /posts/:id/edit 게시물 수정
 /// /clubs/:id/applications    가입 신청 관리 (임원)
@@ -74,14 +76,14 @@ GoRouter createRouter(AuthProvider auth) {
           ]),
           StatefulShellBranch(routes: [
             GoRoute(
-              path: RoutePaths.favorites,
-              builder: (context, state) => const FavoriteScreen(),
+              path: RoutePaths.myClubs,
+              builder: (context, state) => const MyClubsScreen(),
             ),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(
-              path: RoutePaths.notifications,
-              builder: (context, state) => const NotificationScreen(),
+              path: RoutePaths.recommend,
+              builder: (context, state) => const RecommendScreen(),
             ),
           ]),
           StatefulShellBranch(routes: [
@@ -94,6 +96,11 @@ GoRouter createRouter(AuthProvider auth) {
       ),
 
       // 상세 화면
+      // 알림 (홈 오른쪽 위 🔔)
+      GoRoute(
+        path: RoutePaths.notifications,
+        builder: (context, state) => const NotificationScreen(),
+      ),
       // 관리자 메뉴 (시스템 관리자만, 서버에서도 관리자 확인)
       GoRoute(
         path: RoutePaths.admin,
