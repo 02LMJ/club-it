@@ -114,7 +114,7 @@ def update_post(post_id: int, data: PostUpdate, db: Session = Depends(get_db), u
 @router.delete("/posts/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_post(post_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     post = _get_post_or_404(db, post_id)
-    if post.user_id != user.user_id and not is_officer(db, user, post.club_id):
+    if post.user_id != user.user_id and not is_officer(db, user, post.club_id, allow_admin=True):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "삭제 권한이 없습니다.")
     # 댓글은 DB의 ON DELETE CASCADE로 함께 삭제됨. (CASCADE가 없는 DB에서도 안전하게 직접 삭제)
     for c in db.scalars(select(Comment).where(Comment.post_id == post_id)).all():
@@ -166,7 +166,7 @@ def delete_comment(comment_id: int, db: Session = Depends(get_db), user: User = 
     if c is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "댓글을 찾을 수 없습니다.")
     post = db.get(Post, c.post_id)
-    if c.user_id != user.user_id and not (post and is_officer(db, user, post.club_id)):
+    if c.user_id != user.user_id and not (post and is_officer(db, user, post.club_id, allow_admin=True)):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "삭제 권한이 없습니다.")
     db.delete(c)
     db.commit()

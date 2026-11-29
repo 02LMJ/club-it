@@ -83,14 +83,16 @@ def get_membership(db: Session, user_id: int, club_id: int) -> Membership | None
     )
 
 
-def is_officer(db: Session, user: User, club_id: int) -> bool:
-    """동아리 임원 판별: member_role='OFFICER' AND status='APPROVED' (관리자는 항상 True)"""
-    if user.role == "ADMIN":
+def is_officer(db: Session, user: User, club_id: int, *, allow_admin: bool = False) -> bool:
+    """동아리 임원 판별: member_role='OFFICER' AND status='APPROVED'.
+    allow_admin=True인 곳(게시물·댓글 삭제, 동아리 수정·삭제)에서만 관리자도 통과.
+    가입 관리·글쓰기·부원 목록은 동아리 자율이라 관리자도 불가 (최소 권한)."""
+    if allow_admin and user.role == "ADMIN":
         return True
     m = get_membership(db, user.user_id, club_id)
     return m is not None and m.member_role == "OFFICER" and m.status == "APPROVED"
 
 
-def require_officer(db: Session, user: User, club_id: int) -> None:
-    if not is_officer(db, user, club_id):
+def require_officer(db: Session, user: User, club_id: int, *, allow_admin: bool = False) -> None:
+    if not is_officer(db, user, club_id, allow_admin=allow_admin):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "동아리 임원만 가능합니다.")
