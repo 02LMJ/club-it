@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     LLM_MODEL: str = ""
     OLLAMA_URL: str = "http://localhost:11434"
     LLM_TIMEOUT: float = 60.0
+    AI_ENABLED: bool = True  # false면 AI 작성보조를 끔 (API 키 없어도 서버는 정상 동작, 앱은 버튼 숨김)
+    AI_DAILY_LIMIT: int = 20  # 사용자 1명이 하루에 호출할 수 있는 횟수
 
     # --- CORS (쉼표로 구분, 배포 시 실제 주소만) ---
     CORS_ORIGINS: str = "*"

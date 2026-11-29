@@ -63,10 +63,12 @@ API 전체 목록과 서버 실행 방법은 [`backend/README.md`](../backend/RE
 
 | `my_status` | 버튼 | 누르면 |
 |---|---|---|
-| `null` / `REJECTED` / `CANCELED` + 모집 중 | 가입 신청 | `/clubs/:id/apply` 이동 |
-| `null` / `REJECTED` / `CANCELED` + 모집 아님 | 모집 기간이 아닙니다 (비활성) | — |
+| `null` / `REJECTED` / `CANCELED` / `LEFT` / `REMOVED` + 모집 중 | 가입 신청 | `/clubs/:id/apply` 이동 |
+| `null` / `REJECTED` / `CANCELED` / `LEFT` / `REMOVED` + 모집 아님 | 모집 기간이 아닙니다 (비활성) | — |
 | `PENDING` | 신청 취소 | `POST /clubs/{club_id}/join/cancel` |
-| `APPROVED` | 가입 완료 (비활성) | — |
+| `APPROVED` | 가입 완료 + 메뉴에 "동아리 탈퇴" | `POST /clubs/{club_id}/leave` (확인 창 필수, 마지막 임원이면 409 메시지 그대로 표시) |
+
+> `LEFT`(본인 탈퇴), `REMOVED`(임원이 내보냄)는 2026-11-29에 추가된 상태입니다. 앱에서 모르는 상태값이 와도 죽지 않게 처리해 주세요.
 
 `my_role == "OFFICER"`이면 임원 메뉴(신청 관리, 글쓰기, 멤버 목록) 표시 → 아래 4번 참고
 
@@ -127,20 +129,39 @@ sequenceDiagram
     API-->>S: "[CATS] 가입 신청이 승인되었습니다."
 ```
 
-새 게시물 알림도 같은 방식: 임원이 `POST /clubs/{id}/posts` → 그 동아리를 즐겨찾기하고 `notify_enabled=true`인 사용자에게 `notification`(post_id 포함)이 자동 생성됩니다.
+새 게시물 알림도 같은 방식: 임원이 `POST /clubs/{id}/posts` → 그 동아리를 즐겨찾기하고 `notify_enabled=true`인 사용자에게 `notification`(post_id 포함)이 자동 생성됩니다. 부원 전용 글이면 즐겨찾기와 상관없이 **그 동아리 부원 전체**에게 갑니다.
+
+### 부원 전용 게시물 (`visibility: "MEMBERS"`)
+| 상황 | 서버 응답 | 앱 처리 |
+|---|---|---|
+| 목록, 부원이 아님 | `locked: true`, `title: "부원 전용 게시물입니다"`, `content: ""` | 자물쇠 아이콘, 누르면 "동아리 부원만 볼 수 있어요" 안내 |
+| 상세·댓글, 비로그인 | 401 | 로그인 화면으로 |
+| 상세·댓글, 부원이 아님 | 403 | 안내 문구 표시 |
+| 부원·관리자 | 그대로 | 일반 글과 같음 (배지로 "부원 전용" 표시 권장) |
 
 ---
 
-## 4. 임원·관리자 기능 (화면 아직 없음 — 필요 시 추가)
+## 4. 임원·관리자 기능
 
 | 기능 | API | 누가 |
 |---|---|---|
 | 신청 관리 | `GET /clubs/{club_id}/applications` → `PATCH .../applications/{membership_id}` `{status, reject_reason}` | 동아리 임원 |
-| 멤버 목록 | `GET /clubs/{club_id}/members` | 동아리 임원 |
-| 글쓰기 | `POST /clubs/{club_id}/posts` `{post_type, title, content}` | 동아리 임원 |
-| 글쓰기 AI 보조 | `POST /ai/assist` `{task, post_type, club_id, text}` → 제목 추천은 `suggestions`(5개), 나머지는 `result` | 로그인 사용자 |
+| 부원 목록 | `GET /clubs/{club_id}/members` (임원 먼저, `approved_at` = 가입일로 표시) | 동아리 임원 |
+| 부원 내보내기 | `POST /clubs/{club_id}/members/{membership_id}/remove` `{reason}`(선택) | 동아리 임원 |
+| 부원↔임원 변경 | `PATCH /clubs/{club_id}/members/{membership_id}/role` `{member_role}` | 동아리 임원 (관리자도 가능) |
+| 글쓰기 | `POST /clubs/{club_id}/posts` `{post_type, visibility, title, content}` | 동아리 임원 |
+| 글쓰기 AI 보조 | 화면 진입 시 `GET /ai/status` → `enabled && allowed`면 버튼 표시. `POST /ai/assist` `{task, post_type, club_id, text}` → 제목 추천은 `suggestions`(5개), 나머지는 `result`, `remaining_today` | 동아리 임원 |
 | 동아리 등록 | `POST /clubs` | `role`이 OFFICER·ADMIN |
-| 동아리 정보·모집 여부 수정 / 삭제 | `PATCH /clubs/{club_id}` / `DELETE /clubs/{club_id}` | 동아리 임원 |
+| 동아리 정보·모집 여부 수정 | `PATCH /clubs/{club_id}` | 동아리 임원 |
+| 동아리 삭제 | `DELETE /clubs/{club_id}` | **관리자만** |
+
+임원 기능에서 서버가 돌려주는 실패 응답 (메시지를 그대로 보여주면 됨)
+| 코드 | 상황 |
+|---|---|
+| 400 | 이미 처리된 신청 승인·거절, 본인 내보내기, 가입 안 된 사람 처리 |
+| 409 | 마지막 임원 탈퇴·강등, 임원을 바로 내보내기(먼저 부원으로 변경) |
+| 429 | AI 하루 사용 횟수 초과 |
+| 503 | AI 기능 꺼짐 |
 | OFFICER 지정·회수, 임원 목록 | `/admin/users`, `/admin/users/{id}/role`, `/admin/officers` | 관리자 |
 
 ---
@@ -159,7 +180,7 @@ sequenceDiagram
 | `isRecruiting` | `recruit_status` | |
 | `memberCount` | `member_count` | 승인된 멤버 수 |
 | (추가 권장) `isFavorite` | `is_favorite` | 토큰 보낼 때만 의미 있음 |
-| (추가 권장) `myStatus` | `my_status` | `PENDING/APPROVED/REJECTED/CANCELED/null` |
+| (추가 권장) `myStatus` | `my_status` | `PENDING/APPROVED/REJECTED/CANCELED/LEFT/REMOVED/null` |
 | (추가 권장) `myRole` | `my_role` | `OFFICER/MEMBER/null` |
 
 `fromJson`을 서버 응답에 맞게 바꾼 예:
@@ -184,9 +205,9 @@ factory Club.fromJson(Map<String, dynamic> json) {
 | 모델 | 서버 필드 |
 |---|---|
 | User | `user_id, email, name, role, created_at` |
-| Post | `post_id, club_id, user_id, author_name, post_type, title, content, created_at, comment_count` |
+| Post | `post_id, club_id, user_id, author_name, post_type, visibility, locked, title, content, created_at, comment_count` |
 | Comment | `comment_id, post_id, user_id, author_name, content, created_at` |
-| Membership(내 신청) | `membership_id, club_id, club_name, member_role, status, join_date, message, reject_reason` |
+| Membership(내 신청) | `membership_id, club_id, club_name, member_role, status, join_date(신청일), approved_at(승인일, null 가능), message, reject_reason` |
 | Favorite | `favorite_id, club_id, club_name, notify_enabled, created_at` |
 | Notification | `notification_id, message, post_id, is_read, created_at` |
 

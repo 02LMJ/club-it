@@ -6,8 +6,9 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 UserRole = Literal["STUDENT", "OFFICER", "ADMIN"]
 MemberRole = Literal["MEMBER", "OFFICER"]
-MemberStatus = Literal["PENDING", "APPROVED", "REJECTED", "CANCELED"]
+MemberStatus = Literal["PENDING", "APPROVED", "REJECTED", "CANCELED", "LEFT", "REMOVED"]
 PostType = Literal["RECRUIT", "NOTICE", "PROMO"]  # 모집글 / 공지사항 / 활동 홍보글
+Visibility = Literal["PUBLIC", "MEMBERS"]  # 전체 공개 / 동아리 부원 전용
 POST_TYPE_LABELS = {"RECRUIT": "모집글", "NOTICE": "공지사항", "PROMO": "활동 홍보글"}
 
 
@@ -85,7 +86,8 @@ class MembershipOut(ORM):
     club_id: int
     member_role: MemberRole
     status: MemberStatus
-    join_date: datetime
+    join_date: datetime  # 가입 신청일
+    approved_at: datetime | None = None  # 가입 승인일 (승인 전이면 null)
     message: str | None
     reject_reason: str | None
 
@@ -106,15 +108,25 @@ class MembershipDecision(BaseModel):
     reject_reason: str | None = Field(default=None, max_length=500)
 
 
+class MemberRoleUpdate(BaseModel):
+    member_role: MemberRole  # MEMBER(부원) / OFFICER(임원)
+
+
+class MemberRemove(BaseModel):
+    reason: str | None = Field(default=None, max_length=500)  # 내보낸 사유 (본인에게 알림으로 전달)
+
+
 # ---------- 게시물 / 댓글 ----------
 class PostCreate(BaseModel):
     post_type: PostType = "NOTICE"
+    visibility: Visibility = "PUBLIC"
     title: str = Field(min_length=1, max_length=200)
     content: str = Field(min_length=1)
 
 
 class PostUpdate(BaseModel):
     post_type: PostType | None = None
+    visibility: Visibility | None = None
     title: str | None = Field(default=None, min_length=1, max_length=200)
     content: str | None = Field(default=None, min_length=1)
 
@@ -125,6 +137,8 @@ class PostOut(ORM):
     user_id: int
     author_name: str
     post_type: PostType
+    visibility: Visibility = "PUBLIC"
+    locked: bool = False  # true면 부원 전용 글이라 제목·내용을 숨김 (목록에서 자물쇠 표시용)
     title: str
     content: str
     created_at: datetime
@@ -190,6 +204,15 @@ class AssistResponse(BaseModel):
     result: str
     suggestions: list[str] = []  # title 작업일 때 제목 후보 목록
     provider: str
+    remaining_today: int | None = None  # 오늘 남은 호출 횟수
+
+
+class AiStatus(BaseModel):
+    """앱이 AI 버튼을 보여줄지 결정할 때 사용"""
+    enabled: bool  # 서버에서 AI 기능을 켰는지 (AI_ENABLED)
+    allowed: bool  # 이 사용자가 쓸 수 있는지 (동아리 임원·관리자만)
+    daily_limit: int
+    remaining_today: int
 
 
 # ---------- 관리자: OFFICER(동아리 등록 권한) 관리 ----------

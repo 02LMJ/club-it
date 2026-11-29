@@ -2,7 +2,10 @@
 
 등록 권한: user.role이 OFFICER(관리자가 지정한 전역 권한) 또는 ADMIN (요구사항 UD-04, FR11)
 등록하면 club 1행 + 등록자의 membership(OFFICER, APPROVED) 1행을 함께 생성.
+수정: 해당 동아리 임원 또는 관리자 / 삭제: 관리자만 (소프트 삭제)
 """
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -10,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Club, Favorite, Membership, User
 from app.schemas import ClubCreate, ClubOut, ClubUpdate
-from app.security import get_club_or_404, get_current_user, get_optional_user, require_officer
+from app.security import get_club_or_404, get_current_user, get_optional_user, require_admin, require_officer
 
 router = APIRouter(prefix="/clubs", tags=["동아리"])
 
@@ -80,7 +83,8 @@ def create_club(data: ClubCreate, db: Session = Depends(get_db), user: User = De
     club = Club(**data.model_dump())
     db.add(club)
     db.flush()  # club_id 받기
-    db.add(Membership(user_id=user.user_id, club_id=club.club_id, member_role="OFFICER", status="APPROVED"))
+    db.add(Membership(user_id=user.user_id, club_id=club.club_id, member_role="OFFICER", status="APPROVED",
+                      approved_at=datetime.now()))
     db.commit()
     db.refresh(club)
     return _enrich(db, [club], user)[0]
@@ -113,11 +117,10 @@ def update_club(
 def delete_club(
     club_id: int,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_admin),
 ):
-    """동아리 삭제 = is_deleted 를 TRUE 로 바꾸는 소프트 삭제 (클래스 문서 Club.delete())."""
+    """동아리 삭제 = is_deleted 를 TRUE 로 바꾸는 소프트 삭제 (클래스 문서 Club.delete()). 관리자만 가능."""
     club = get_club_or_404(db, club_id)
-    require_officer(db, user, club_id, allow_admin=True)
     club.is_deleted = True
     club.recruit_status = False
     db.commit()
