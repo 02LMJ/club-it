@@ -1,0 +1,62 @@
+# Club-it 서버 구성: Caddy(HTTPS) → API(FastAPI) → MySQL
+# 외부에 열리는 포트는 Caddy의 80/443 뿐입니다. API(8001)와 MySQL(3306)은 내부망에서만 접근.
+#
+# 사용법은 deploy/README.md 참고. 이 폴더(deploy)에서 실행합니다.
+#   docker compose --env-file .env.production up -d --build
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD 를 .env.production 에 적으세요}
+      MYSQL_DATABASE: clubit
+      MYSQL_USER: ${DB_USER:-clubit}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD 를 .env.production 에 적으세요}
+      TZ: Asia/Seoul
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci"]
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ../backend
+    image: clubit-api:${TAG:-latest}
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      APP_ENV: production
+      LOG_FILE: logs/access.log
+      TZ: Asia/Seoul
+    volumes:
+      - api-logs:/app/logs
+    depends_on:
+      db:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN 을 .env.production 에 적으세요}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - api
+
+volumes:
+  db-data:
+  api-logs:
+  caddy-data:
+  caddy-config:

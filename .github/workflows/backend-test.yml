@@ -1,0 +1,26 @@
+# 백엔드 자동 테스트: PR을 올리거나 main에 반영될 때 backend 테스트를 자동으로 실행합니다.
+# 결과는 PR 화면 아래 "Checks"에 초록 체크(통과) / 빨간 X(실패)로 표시됩니다.
+name: backend-test
+
+on:
+  pull_request:
+    paths: ["backend/**", ".github/workflows/backend-test.yml"]
+  push:
+    branches: [main]
+    paths: ["backend/**", ".github/workflows/backend-test.yml"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q

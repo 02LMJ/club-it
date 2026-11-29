@@ -4,8 +4,15 @@ from urllib.parse import quote_plus
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+WEAK_SECRETS = {"", "change-me", "change-this-to-a-long-random-string"}
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    # --- 실행 환경 ---
+    APP_ENV: str = "development"  # development | production (production이면 아래 안전 검사 + /docs 끔)
+    ENABLE_DOCS: bool | None = None  # 비워두면 development에서만 /docs 켜짐
 
     # --- DB ---
     DB_USER: str = "root"
@@ -24,12 +31,48 @@ class Settings(BaseSettings):
     LLM_API_KEY: str = ""
     LLM_MODEL: str = ""
     OLLAMA_URL: str = "http://localhost:11434"
-    LLM_TIMEOUT: float = 60.0
+    LLM_TIMEOUT: float = 30.0
     AI_ENABLED: bool = True  # false면 AI 작성보조를 끔 (API 키 없어도 서버는 정상 동작, 앱은 버튼 숨김)
     AI_DAILY_LIMIT: int = 20  # 사용자 1명이 하루에 호출할 수 있는 횟수
 
     # --- CORS (쉼표로 구분, 배포 시 실제 주소만) ---
     CORS_ORIGINS: str = "*"
+
+    # --- 회원 ---
+    ALLOWED_EMAIL_DOMAINS: str = ""  # 쉼표로 구분 (예: cbnu.ac.kr). 비워두면 모든 이메일 허용 (개발용)
+    LOGIN_MAX_FAILS: int = 5  # 같은 IP+이메일로 이 횟수만큼 틀리면
+    LOGIN_LOCK_MINUTES: int = 10  # 이 시간 동안 로그인 시도를 막음
+
+    # --- 운영 모니터링 ---
+    DISCORD_WEBHOOK_URL: str = ""  # 비워두면 알림을 보내지 않음
+    SLOW_REQUEST_MS: int = 2000  # 이보다 오래 걸린 요청은 경고 로그 + 알림
+    LOG_FILE: str = ""  # 예: logs/access.log (비워두면 화면(stdout)에만 출력)
+
+    @property
+    def is_production(self) -> bool:
+        return self.APP_ENV.lower() == "production"
+
+    @property
+    def docs_enabled(self) -> bool:
+        return (not self.is_production) if self.ENABLE_DOCS is None else self.ENABLE_DOCS
+
+    @property
+    def allowed_domains(self) -> list[str]:
+        return [d.strip().lower().lstrip("@") for d in self.ALLOWED_EMAIL_DOMAINS.split(",") if d.strip()]
+
+    def check_production(self) -> None:
+        """운영 모드에서 위험한 설정이면 서버를 켜지 않음 (실수로 기본 비밀키로 배포하는 것 방지)"""
+        if not self.is_production:
+            return
+        problems = []
+        if self.JWT_SECRET in WEAK_SECRETS or len(self.JWT_SECRET) < 32:
+            problems.append("JWT_SECRET을 32자 이상의 임의 문자열로 바꾸세요.")
+        if not self.DATABASE_URL and not self.DB_PASSWORD:
+            problems.append("DB_PASSWORD가 비어 있습니다.")
+        if not self.allowed_domains:
+            problems.append("ALLOWED_EMAIL_DOMAINS를 설정하세요 (예: cbnu.ac.kr).")
+        if problems:
+            raise RuntimeError("운영 모드 설정 오류: " + " / ".join(problems))
 
     @property
     def db_url(self) -> str:

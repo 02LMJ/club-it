@@ -35,6 +35,10 @@ class UserOut(ORM):
     created_at: datetime
 
 
+class AccountDelete(BaseModel):
+    password: str  # 본인 확인용
+
+
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str

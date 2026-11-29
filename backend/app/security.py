@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -32,7 +32,11 @@ def create_access_token(user_id: int) -> str:
     return jwt.encode({"sub": str(user_id), "exp": expire}, settings.JWT_SECRET, algorithm=ALGORITHM)
 
 
+DELETED_EMAIL_SUFFIX = "@deleted.invalid"  # 탈퇴한 계정 표시 (auth.delete_me 참고)
+
+
 def get_current_user(
+    request: Request,
     cred: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
 ) -> User:
@@ -44,12 +48,14 @@ def get_current_user(
     except (jwt.PyJWTError, KeyError, ValueError):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "토큰이 올바르지 않거나 만료되었습니다.")
     user = db.get(User, user_id)
-    if user is None:
+    if user is None or user.email.endswith(DELETED_EMAIL_SUFFIX):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "존재하지 않는 사용자입니다.")
+    request.state.user_id = user.user_id  # 요청 로그에 남김
     return user
 
 
 def get_optional_user(
+    request: Request,
     cred: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
 ) -> User | None:
@@ -58,9 +64,13 @@ def get_optional_user(
         return None
     try:
         payload = jwt.decode(cred.credentials, settings.JWT_SECRET, algorithms=[ALGORITHM])
-        return db.get(User, int(payload["sub"]))
+        user = db.get(User, int(payload["sub"]))
     except (jwt.PyJWTError, KeyError, ValueError):
         return None
+    if user is None or user.email.endswith(DELETED_EMAIL_SUFFIX):
+        return None
+    request.state.user_id = user.user_id
+    return user
 
 
 def require_admin(user: User = Depends(get_current_user)) -> User:
