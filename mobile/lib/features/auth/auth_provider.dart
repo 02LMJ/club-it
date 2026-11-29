@@ -66,6 +66,23 @@ class AuthProvider extends ChangeNotifier {
     await login(email: email, password: password);
   }
 
+  /// 사용 중 관리자가 권한을 바꿨을 수 있으니 서버에서 내 정보를 다시 받음
+  /// (홈 새로고침·탭 이동 때 호출) 실패하면 지금 정보를 그대로 유지
+  Future<void> refreshUser() async {
+    if (_user == null) return;
+    try {
+      final me = await _repository.fetchMe();
+      final current = _user!;
+      // 바뀐 게 있을 때만 화면 갱신
+      if (me.role != current.role ||
+          me.name != current.name ||
+          me.email != current.email) {
+        _user = me;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
   Future<void> logout() async {
     await _tokenStorage.clear();
     _user = null;

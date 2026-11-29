@@ -53,7 +53,11 @@ class _ClubListScreenState extends State<ClubListScreen> {
         bottom: false,
         child: RefreshIndicator(
           color: AppColors.primary,
-          onRefresh: provider.loadClubs,
+          // 동아리 목록 + 내 권한(동아리 등록 권한 등)을 같이 새로고침
+          onRefresh: () => Future.wait([
+            context.read<AuthProvider>().refreshUser(),
+            provider.loadClubs(),
+          ]),
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
