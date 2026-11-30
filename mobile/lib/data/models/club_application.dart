@@ -9,6 +9,7 @@ class ClubApplication {
     required this.status,
     required this.role,
     required this.joinDate,
+    this.approvedAt,
     this.message,
   });
 
@@ -27,6 +28,12 @@ class ClubApplication {
   /// 신청한 날
   final DateTime joinDate;
 
+  /// 가입 승인일 (승인 전이면 null)
+  final DateTime? approvedAt;
+
+  /// 가입일: 승인일, 예전 데이터라 승인일이 없으면 신청일
+  DateTime get joinedDate => approvedAt ?? joinDate;
+
   /// 신청자가 쓴 지원 동기
   final String? message;
 
@@ -39,6 +46,9 @@ class ClubApplication {
       status: json['status'] as String,
       role: json['member_role'] as String? ?? 'MEMBER',
       joinDate: DateTime.parse(json['join_date'] as String),
+      approvedAt: json['approved_at'] == null
+          ? null
+          : DateTime.parse(json['approved_at'] as String),
       message: json['message'] as String?,
     );
   }

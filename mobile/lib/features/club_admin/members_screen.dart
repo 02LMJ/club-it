@@ -13,7 +13,7 @@ import '../../data/models/club_application.dart';
 import '../../data/repositories/club_admin_repository.dart';
 
 /// S11 부원 목록 (동아리 임원)
-/// 승인된 부원을 임원 → 부원 순으로 보여줌 (이름·이메일·가입일)
+/// 승인된 부원을 임원 → 부원 순으로 보여줌 (이름·이메일·가입일 = 승인일)
 class MembersScreen extends StatefulWidget {
   const MembersScreen({super.key, required this.clubId});
 
@@ -168,7 +168,7 @@ class _MemberTile extends StatelessWidget {
               ],
             ),
           ),
-          Text('${formatDate(m.joinDate)} 가입',
+          Text('${formatDate(m.joinedDate)} 가입',
               style: AppTextStyles.caption),
         ],
       ),
