@@ -17,6 +17,7 @@ import '../../data/models/club.dart';
 import '../../data/models/post.dart';
 import '../../data/repositories/club_admin_repository.dart';
 import '../auth/auth_provider.dart';
+import '../mypage/membership_provider.dart';
 import '../post/widgets/post_tile.dart';
 import 'club_provider.dart';
 import 'favorite_action.dart';
@@ -25,6 +26,7 @@ import 'favorite_action.dart';
 /// 헤더(태그·이름·멤버 수) / [소개]·[게시판] 탭 / 가입 상태별 하단 버튼
 /// 이 동아리 임원에게는 [글쓰기], 하단 [가입 신청 관리], 상단 [동아리 정보 수정]·[부원 목록] 표시
 /// 관리자에게는 [동아리 정보 수정]만 표시 (가입 관리·글쓰기·부원 조회는 동아리 자율)
+/// 가입한 동아리면 오른쪽 위 ⋮ → [동아리 탈퇴]
 class ClubDetailScreen extends StatefulWidget {
   const ClubDetailScreen({super.key, required this.clubId});
 
@@ -121,6 +123,40 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
     if (mounted) _load();
   }
 
+  /// 동아리 탈퇴 (가입된 부원·임원 본인). 마지막 임원이면 서버 안내 문구를 그대로 보여줌
+  Future<void> _leave(Club club) async {
+    final ok = await showConfirmDialog(
+      context,
+      title: '동아리 탈퇴',
+      message: club.isOfficer
+          ? '${club.name}에서 탈퇴할까요?\n임원 권한도 함께 사라져요.'
+          : '${club.name}에서 탈퇴할까요?\n다시 가입하려면 새로 신청해야 해요.',
+      confirmLabel: '탈퇴',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    final memberships = context.read<MembershipProvider>();
+    try {
+      final updated = await context.read<ClubProvider>().leaveClub(club.id);
+      if (!mounted) return;
+      setState(() {
+        _club = updated;
+        _pendingCount = 0;
+      });
+      memberships.load(); // 내 동아리 탭에서 빠지도록
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+            SnackBar(content: Text('${club.name}에서 탈퇴했어요.')));
+    } on ApiException catch (e) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
   Future<void> _cancelJoin(Club club) async {
     final ok = await showConfirmDialog(
       context,
@@ -193,7 +229,22 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
                 color: isFavorite ? AppColors.favorite : AppColors.textPrimary,
               ),
             ),
-            const SizedBox(width: 8),
+            // 가입한 동아리면 ⋮ → 동아리 탈퇴
+            if (club.myStatus == 'APPROVED')
+              PopupMenuButton<String>(
+                tooltip: '더보기',
+                color: AppColors.surface,
+                onSelected: (_) => _leave(club),
+                itemBuilder: (context) => const [
+                  PopupMenuItem(
+                    value: 'leave',
+                    child: Text('동아리 탈퇴',
+                        style: TextStyle(color: AppColors.error)),
+                  ),
+                ],
+              )
+            else
+              const SizedBox(width: 8),
           ],
         ),
         body: Column(

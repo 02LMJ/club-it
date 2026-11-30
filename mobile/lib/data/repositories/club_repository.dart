@@ -24,6 +24,9 @@ abstract class ClubRepository {
 
   /// 대기 중인 가입 신청 취소
   Future<void> cancelJoin(int clubId);
+
+  /// 동아리 탈퇴 (가입된 부원 본인). 마지막 남은 임원이면 서버가 409로 거절
+  Future<void> leaveClub(int clubId);
 }
 
 /// 실제 서버(FastAPI)와 통신하는 구현
@@ -75,6 +78,11 @@ class ApiClubRepository implements ClubRepository {
   Future<void> cancelJoin(int clubId) async {
     await _api.post('/clubs/$clubId/join/cancel');
   }
+
+  @override
+  Future<void> leaveClub(int clubId) async {
+    await _api.post('/clubs/$clubId/leave');
+  }
 }
 
 /// 서버 없이 화면을 개발·테스트할 때 쓰는 가짜 구현
@@ -95,8 +103,11 @@ class MockClubRepository implements ClubRepository {
   @override
   Future<Club> fetchClub(int clubId) async {
     final club = mockClubs.firstWhere((c) => c.id == clubId);
+    final status = _statuses[clubId];
     return club.copyWith(
-      myStatus: _statuses[clubId],
+      myStatus: status,
+      // 탈퇴하면 임원 자격도 없어짐 (서버와 같게)
+      myRole: status == 'LEFT' ? 'MEMBER' : null,
       isFavorite: _favorites.contains(clubId),
     );
   }
@@ -120,5 +131,10 @@ class MockClubRepository implements ClubRepository {
   @override
   Future<void> cancelJoin(int clubId) async {
     _statuses[clubId] = 'CANCELED';
+  }
+
+  @override
+  Future<void> leaveClub(int clubId) async {
+    _statuses[clubId] = 'LEFT';
   }
 }

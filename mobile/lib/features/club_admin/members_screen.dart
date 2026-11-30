@@ -7,13 +7,18 @@ import '../../core/theme/app_sizes.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/utils/date_format.dart';
 import '../../core/widgets/app_badge.dart';
+import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_card.dart';
+import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/placeholder_view.dart';
 import '../../data/models/club_application.dart';
 import '../../data/repositories/club_admin_repository.dart';
+import '../auth/auth_provider.dart';
 
 /// S11 부원 목록 (동아리 임원)
 /// 승인된 부원을 임원 → 부원 순으로 보여줌 (이름·이메일·가입일 = 승인일)
+/// 부원마다 ⋮ 메뉴: 임원으로 지정 / 부원으로 변경 / 내보내기(사유 선택)
+/// 본인은 메뉴 없음 (본인은 동아리 상세의 [동아리 탈퇴] 이용)
 class MembersScreen extends StatefulWidget {
   const MembersScreen({super.key, required this.clubId});
 
@@ -53,6 +58,71 @@ class _MembersScreenState extends State<MembersScreen> {
     }
   }
 
+  void _snack(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// 서버 요청 → 성공하면 안내 + 목록 새로고침, 실패하면 서버 메시지 표시
+  Future<void> _run(Future<void> Function() action, String done) async {
+    try {
+      await action();
+      if (!mounted) return;
+      _snack(done);
+      await _load();
+    } on ApiException catch (e) {
+      if (mounted) _snack(e.message);
+    } catch (_) {
+      if (mounted) _snack('처리하지 못했어요. 잠시 후 다시 시도해주세요.');
+    }
+  }
+
+  Future<void> _changeRole(ClubApplication m, String role) async {
+    final toOfficer = role == 'OFFICER';
+    final ok = await showConfirmDialog(
+      context,
+      title: toOfficer ? '임원으로 지정' : '부원으로 변경',
+      message: toOfficer
+          ? '${m.userName}님을 임원으로 지정할까요?\n게시물 작성, 가입 신청 관리, 부원 관리를 할 수 있게 돼요.'
+          : '${m.userName}님을 일반 부원으로 바꿀까요?',
+      confirmLabel: toOfficer ? '지정' : '변경',
+    );
+    if (!ok || !mounted) return;
+    final repo = context.read<ClubAdminRepository>();
+    await _run(
+      () => repo.changeMemberRole(widget.clubId, m.id, role),
+      toOfficer
+          ? '${m.userName}님을 임원으로 지정했어요.'
+          : '${m.userName}님을 부원으로 변경했어요.',
+    );
+  }
+
+  Future<void> _remove(ClubApplication m) async {
+    final reason = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius:
+            BorderRadius.vertical(top: Radius.circular(AppSizes.radiusL)),
+      ),
+      builder: (context) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SafeArea(child: _RemoveSheet(userName: m.userName)),
+      ),
+    );
+    if (reason == null || !mounted) return; // 닫기
+    final repo = context.read<ClubAdminRepository>();
+    await _run(
+      () => repo.removeMember(widget.clubId, m.id,
+          reason: reason.isEmpty ? null : reason),
+      '${m.userName}님을 내보냈어요.',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -85,6 +155,7 @@ class _MembersScreenState extends State<MembersScreen> {
     }
 
     final officerCount = _members.where((m) => m.role == 'OFFICER').length;
+    final myId = context.watch<AuthProvider>().user?.id;
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(AppSizes.pagePadding),
@@ -101,7 +172,15 @@ class _MembersScreenState extends State<MembersScreen> {
               for (var i = 0; i < _members.length; i++) ...[
                 if (i > 0)
                   const Divider(height: 1, indent: 72, color: AppColors.border),
-                _MemberTile(member: _members[i]),
+                _MemberTile(
+                  member: _members[i],
+                  // 본인은 메뉴 없음
+                  onAction: _members[i].userId == myId
+                      ? null
+                      : (action) => action == 'remove'
+                          ? _remove(_members[i])
+                          : _changeRole(_members[i], action),
+                ),
               ],
             ],
           ),
@@ -111,11 +190,14 @@ class _MembersScreenState extends State<MembersScreen> {
   }
 }
 
-/// 부원 한 명: 이니셜 / 이름 [임원] · 이메일 / 가입일
+/// 부원 한 명: 이니셜 / 이름 [임원] · 이메일 / 가입일 / ⋮
 class _MemberTile extends StatelessWidget {
-  const _MemberTile({required this.member});
+  const _MemberTile({required this.member, required this.onAction});
 
   final ClubApplication member;
+
+  /// 'OFFICER'(임원 지정) / 'MEMBER'(부원으로 변경) / 'remove'(내보내기). null이면 메뉴 숨김
+  final void Function(String action)? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -170,6 +252,82 @@ class _MemberTile extends StatelessWidget {
           ),
           Text('${formatDate(m.joinedDate)} 가입',
               style: AppTextStyles.caption),
+          if (onAction != null)
+            PopupMenuButton<String>(
+              tooltip: '부원 메뉴',
+              color: AppColors.surface,
+              onSelected: onAction,
+              itemBuilder: (context) => [
+                if (isOfficer)
+                  const PopupMenuItem(value: 'MEMBER', child: Text('부원으로 변경'))
+                else ...[
+                  const PopupMenuItem(value: 'OFFICER', child: Text('임원으로 지정')),
+                  // 임원은 먼저 부원으로 바꿔야 내보낼 수 있음 (서버 규칙)
+                  const PopupMenuItem(
+                    value: 'remove',
+                    child: Text('내보내기',
+                        style: TextStyle(color: AppColors.error)),
+                  ),
+                ],
+              ],
+            )
+          else
+            const SizedBox(width: 12),
+        ],
+      ),
+    );
+  }
+}
+
+/// 내보내기: 사유(선택) 입력. 빈칸이면 사유 없이 내보냄
+class _RemoveSheet extends StatefulWidget {
+  const _RemoveSheet({required this.userName});
+
+  final String userName;
+
+  @override
+  State<_RemoveSheet> createState() => _RemoveSheetState();
+}
+
+class _RemoveSheetState extends State<_RemoveSheet> {
+  final _reason = TextEditingController();
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(AppSizes.pagePadding),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('${widget.userName}님 내보내기', style: AppTextStyles.subtitle),
+          const SizedBox(height: 4),
+          Text(
+            '사유를 적으면 본인에게 알림으로 전달돼요. (선택)',
+            style: AppTextStyles.bodySecondary,
+          ),
+          const SizedBox(height: AppSizes.gapL),
+          TextField(
+            controller: _reason,
+            minLines: 2,
+            maxLines: 4,
+            maxLength: 500,
+            style: AppTextStyles.body,
+            decoration: const InputDecoration(
+              hintText: '예) 한 학기 동안 활동에 참여하지 않았어요.',
+            ),
+          ),
+          const SizedBox(height: AppSizes.gapM),
+          AppButton(
+            label: '내보내기',
+            onPressed: () => Navigator.of(context).pop(_reason.text.trim()),
+          ),
         ],
       ),
     );

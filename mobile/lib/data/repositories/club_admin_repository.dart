@@ -2,7 +2,7 @@ import '../../core/network/api_client.dart';
 import '../models/club.dart';
 import '../models/club_application.dart';
 
-/// 동아리 임원 전용: 가입 신청 관리, 부원 목록, 동아리 등록·수정·삭제
+/// 동아리 임원 전용: 가입 신청 관리, 부원 목록·내보내기·역할 변경, 동아리 등록·수정·삭제
 abstract class ClubAdminRepository {
   /// 대기 중인 가입 신청 목록 (먼저 신청한 순)
   Future<List<ClubApplication>> fetchApplications(int clubId);
@@ -15,8 +15,14 @@ abstract class ClubAdminRepository {
     String? rejectReason,
   });
 
-  /// 승인된 부원 목록 (임원 먼저, 이름순)
+  /// 승인된 부원 목록 (임원 먼저, 승인일 순)
   Future<List<ClubApplication>> fetchMembers(int clubId);
+
+  /// 부원 내보내기. 사유는 본인에게 알림·내 동아리로 전달 (임원은 먼저 부원으로 바꿔야 함)
+  Future<void> removeMember(int clubId, int membershipId, {String? reason});
+
+  /// 부원 ↔ 임원 변경 (MEMBER / OFFICER). 마지막 임원은 부원으로 못 바꿈
+  Future<void> changeMemberRole(int clubId, int membershipId, String role);
 
   /// 동아리 등록 (OFFICER 권한 사용자·관리자). 등록한 사람은 자동으로 그 동아리 임원
   Future<Club> createClub({
@@ -91,6 +97,22 @@ class ApiClubAdminRepository implements ClubAdminRepository {
     return (data as List)
         .map((e) => ClubApplication.fromJson(e as Map<String, dynamic>))
         .toList();
+  }
+
+  /// POST /clubs/{clubId}/members/{membershipId}/remove
+  @override
+  Future<void> removeMember(int clubId, int membershipId,
+      {String? reason}) async {
+    await _api.post('/clubs/$clubId/members/$membershipId/remove',
+        body: {'reason': reason});
+  }
+
+  /// PATCH /clubs/{clubId}/members/{membershipId}/role
+  @override
+  Future<void> changeMemberRole(
+      int clubId, int membershipId, String role) async {
+    await _api.patch('/clubs/$clubId/members/$membershipId/role',
+        body: {'member_role': role});
   }
 
   /// POST /clubs
@@ -241,6 +263,30 @@ class MockClubAdminRepository implements ClubAdminRepository {
 
   @override
   Future<void> deleteClub(int clubId) async {}
+
+  @override
+  Future<void> removeMember(int clubId, int membershipId,
+      {String? reason}) async {
+    _members.removeWhere((m) => m.id == membershipId);
+  }
+
+  @override
+  Future<void> changeMemberRole(
+      int clubId, int membershipId, String role) async {
+    final i = _members.indexWhere((m) => m.id == membershipId);
+    final m = _members[i];
+    _members[i] = ClubApplication(
+      id: m.id,
+      userId: m.userId,
+      userName: m.userName,
+      userEmail: m.userEmail,
+      status: m.status,
+      role: role,
+      joinDate: m.joinDate,
+      approvedAt: m.approvedAt,
+      message: m.message,
+    );
+  }
 
   @override
   Future<List<ClubApplication>> fetchMembers(int clubId) async {

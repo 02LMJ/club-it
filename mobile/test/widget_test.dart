@@ -675,4 +675,87 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('즐겨찾는 동아리'), findsNothing);
   });
+
+  testWidgets('임원은 부원을 임원으로 지정·해제하고, 사유를 적어 내보낼 수 있다',
+      (tester) async {
+    await pumpApp(tester);
+    await tester.enterText(loginField(0), FakeAuthRepository.validEmail);
+    await tester.enterText(
+        loginField(1), FakeAuthRepository.validPassword);
+    await tester.tap(find.widgetWithText(FilledButton, '로그인'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '울림');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Card, '울림'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('부원 목록'));
+    await tester.pumpAndSettle();
+    expect(find.text('부원 2명 · 임원 1명'), findsOneWidget);
+    // 본인(학생1)은 메뉴 없음 → 메뉴는 김부원 1개
+    expect(find.byTooltip('부원 메뉴'), findsOneWidget);
+
+    // 김부원 임원으로 지정
+    await tester.tap(find.byTooltip('부원 메뉴'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('임원으로 지정'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '지정'));
+    await tester.pumpAndSettle();
+    expect(find.text('부원 2명 · 임원 2명'), findsOneWidget);
+
+    // 다시 부원으로 변경
+    await tester.tap(find.byTooltip('부원 메뉴'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('부원으로 변경'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '변경'));
+    await tester.pumpAndSettle();
+    expect(find.text('부원 2명 · 임원 1명'), findsOneWidget);
+
+    // 내보내기 (사유 입력)
+    await tester.tap(find.byTooltip('부원 메뉴'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('내보내기'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '한 학기 동안 활동 불참');
+    await tester.tap(find.widgetWithText(FilledButton, '내보내기'));
+    await tester.pumpAndSettle();
+    expect(find.text('김부원님을 내보냈어요.'), findsOneWidget);
+    expect(find.text('부원 1명 · 임원 1명'), findsOneWidget);
+  });
+
+  testWidgets('가입한 동아리에서 ⋮ → 동아리 탈퇴하면 다시 신청할 수 있게 된다',
+      (tester) async {
+    await pumpApp(tester);
+    await tester.enterText(loginField(0), FakeAuthRepository.validEmail);
+    await tester.enterText(
+        loginField(1), FakeAuthRepository.validPassword);
+    await tester.tap(find.widgetWithText(FilledButton, '로그인'));
+    await tester.pumpAndSettle();
+
+    // 가입 안 한 CATS에는 ⋮ 없음
+    await tester.tap(find.text('CATS'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('더보기'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // 학생1이 임원인 울림 → 탈퇴
+    await tester.enterText(find.byType(TextField).first, '울림');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Card, '울림'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('더보기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('동아리 탈퇴'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('임원 권한도 함께 사라져요'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, '탈퇴'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('울림에서 탈퇴했어요.'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, '가입 신청하기'), findsOneWidget);
+    expect(find.text('글쓰기'), findsNothing); // 임원 기능도 사라짐
+  });
 }
