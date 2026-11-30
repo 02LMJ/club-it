@@ -11,7 +11,7 @@ import '../../core/widgets/confirm_dialog.dart';
 import '../auth/auth_provider.dart';
 
 /// S10 마이 탭
-/// 내 정보 / (관리자) 관리자 메뉴 / 로그아웃
+/// 내 정보 / (관리자) 관리자 메뉴 / 로그아웃 / 회원 탈퇴(관리자 제외)
 /// 가입한 동아리·가입 신청 현황은 [내 동아리] 탭으로 옮김
 class MyScreen extends StatelessWidget {
   const MyScreen({super.key});
@@ -89,6 +89,19 @@ class MyScreen extends StatelessWidget {
               ],
             ),
           ),
+          // 관리자 계정은 탈퇴 불가 (서버 규칙)
+          if (!(user?.isAdmin ?? false)) ...[
+            const SizedBox(height: AppSizes.gapM),
+            Center(
+              child: TextButton(
+                onPressed: () => context.push(RoutePaths.withdraw),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.textHint,
+                ),
+                child: const Text('회원 탈퇴'),
+              ),
+            ),
+          ],
         ],
       ),
     );

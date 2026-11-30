@@ -345,11 +345,14 @@ class _CommentTile extends StatelessWidget {
           CircleAvatar(
             radius: 16,
             backgroundColor: AppColors.tagBackground,
-            child: Text(
-              comment.authorName.isNotEmpty ? comment.authorName[0] : '?',
-              style: AppTextStyles.caption
-                  .copyWith(color: AppColors.textPrimary),
-            ),
+            child: comment.authorName == '(탈퇴한 사용자)'
+                ? const Icon(Icons.person_outline,
+                    size: 18, color: AppColors.textHint)
+                : Text(
+                    comment.authorName.isNotEmpty ? comment.authorName[0] : '?',
+                    style: AppTextStyles.caption
+                        .copyWith(color: AppColors.textPrimary),
+                  ),
           ),
           const SizedBox(width: AppSizes.gapM),
           Expanded(

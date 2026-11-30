@@ -45,6 +45,14 @@ class FakeAuthRepository implements AuthRepository {
   }) async {}
 
   @override
+  Future<void> deleteAccount(String password) async {
+    if (password != validPassword) {
+      throw const ApiException(
+          statusCode: 401, message: '비밀번호가 올바르지 않습니다.');
+    }
+  }
+
+  @override
   Future<User> fetchMe() async => const User(
         id: 1,
         email: validEmail,
@@ -848,5 +856,46 @@ void main() {
           find.widgetWithText(ActionChip, '문장 다듬기'));
       expect(chip.onPressed, isNull);
     });
+  });
+
+  testWidgets('마이 → 회원 탈퇴: 비밀번호가 틀리면 안내, 맞으면 탈퇴 후 시작 화면',
+      (tester) async {
+    await pumpApp(tester);
+    await tester.enterText(loginField(0), FakeAuthRepository.validEmail);
+    await tester.enterText(
+        loginField(1), FakeAuthRepository.validPassword);
+    await tester.tap(find.widgetWithText(FilledButton, '로그인'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('마이'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '회원 탈퇴'));
+    await tester.pumpAndSettle();
+    expect(find.text('탈퇴하기 전에 확인해 주세요'), findsOneWidget);
+
+    // 동의 체크 전에는 버튼 비활성
+    final button = find.widgetWithText(FilledButton, '탈퇴하기');
+    await tester.ensureVisible(button);
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+
+    // 틀린 비밀번호 → 안내, 로그인 상태 유지
+    await tester.enterText(find.byType(TextFormField), 'wrong-password');
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '탈퇴'));
+    await tester.pumpAndSettle();
+    expect(find.text('비밀번호가 올바르지 않습니다.'), findsOneWidget);
+    expect(find.text('탈퇴하기 전에 확인해 주세요'), findsOneWidget);
+
+    // 맞는 비밀번호 → 탈퇴 → 시작 화면
+    await tester.enterText(
+        find.byType(TextFormField), FakeAuthRepository.validPassword);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '탈퇴'));
+    await tester.pumpAndSettle();
+    expect(find.text('우리 학교 동아리, 한 곳에서'), findsOneWidget);
   });
 }

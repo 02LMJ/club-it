@@ -1,7 +1,7 @@
 import '../../core/network/api_client.dart';
 import '../models/user.dart';
 
-/// 회원가입·로그인 관련 서버 요청
+/// 회원가입·로그인·회원 탈퇴 관련 서버 요청
 abstract class AuthRepository {
   /// 로그인 성공 시 access_token 반환
   Future<String> login({required String email, required String password});
@@ -13,6 +13,10 @@ abstract class AuthRepository {
   });
 
   Future<User> fetchMe();
+
+  /// 회원 탈퇴 (비밀번호로 본인 확인)
+  /// 비밀번호가 틀리면 401, 마지막 임원인 동아리가 있으면 409
+  Future<void> deleteAccount(String password);
 }
 
 /// 실제 서버(FastAPI)와 통신하는 구현
@@ -49,5 +53,13 @@ class ApiAuthRepository implements AuthRepository {
   Future<User> fetchMe() async {
     final data = await _api.get('/auth/me');
     return User.fromJson(data as Map<String, dynamic>);
+  }
+
+  /// DELETE /auth/me
+  /// 비밀번호가 틀려서 오는 401은 '토큰 만료'가 아니므로 자동 로그아웃하지 않음
+  @override
+  Future<void> deleteAccount(String password) async {
+    await _api.delete('/auth/me',
+        body: {'password': password}, logoutOn401: false);
   }
 }
