@@ -18,6 +18,10 @@ import '../../../data/repositories/ai_repository.dart';
 /// - 요약하기: 본문 → 2~3문장 요약 (복사)
 ///
 /// AI 결과는 바로 넣지 않고, 아래에서 올라오는 창에서 **확인·수정한 뒤** 적용한다.
+///
+/// 서버 /ai/status 를 먼저 확인해서
+/// - AI가 꺼져 있거나 쓸 수 없는 사용자면 칸 자체를 숨김
+/// - 오늘 남은 횟수를 보여주고, 다 쓰면 버튼을 막음 (하루 제한, 서버 설정)
 class AiAssistPanel extends StatefulWidget {
   const AiAssistPanel({
     super.key,
@@ -42,6 +46,29 @@ class AiAssistPanel extends StatefulWidget {
 class _AiAssistPanelState extends State<AiAssistPanel> {
   /// 지금 AI 응답을 기다리는 작업 (null이면 대기 중 아님)
   AiTask? _running;
+
+  /// 서버에서 받은 사용 가능 여부 (null이면 아직 확인 전 → 칸 숨김)
+  AiStatus? _status;
+  int _remaining = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStatus();
+  }
+
+  Future<void> _loadStatus() async {
+    try {
+      final status = await context.read<AiRepository>().fetchStatus();
+      if (!mounted) return;
+      setState(() {
+        _status = status;
+        _remaining = status.remainingToday;
+      });
+    } catch (_) {
+      // 확인 못 하면 AI 칸을 숨긴 채로 둠 (글쓰기는 그대로 가능)
+    }
+  }
 
   static const _icons = {
     AiTask.draft: Icons.auto_awesome_outlined,
@@ -87,7 +114,10 @@ class _AiAssistPanelState extends State<AiAssistPanel> {
             clubId: widget.clubId,
           );
     } on ApiException catch (e) {
-      if (mounted) _snack(e.message);
+      if (!mounted) return;
+      // 오늘 횟수를 다 씀 → 버튼 막기
+      if (e.statusCode == 429) setState(() => _remaining = 0);
+      _snack(e.message);
       return;
     } catch (_) {
       if (mounted) _snack('AI 응답을 받지 못했어요. 잠시 후 다시 시도해주세요.');
@@ -96,6 +126,8 @@ class _AiAssistPanelState extends State<AiAssistPanel> {
       if (mounted) setState(() => _running = null);
     }
     if (!mounted) return;
+    final left = result.remainingToday;
+    if (left != null) setState(() => _remaining = left);
 
     // 3) 결과 확인·수정 → 적용
     switch (task) {
@@ -144,6 +176,11 @@ class _AiAssistPanelState extends State<AiAssistPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final status = _status;
+    // 확인 전·AI 꺼짐·사용 권한 없음 → 칸 숨김
+    if (status == null || !status.visible) return const SizedBox.shrink();
+    final usedUp = _remaining <= 0;
+
     return AppCard(
       padding: const EdgeInsets.all(AppSizes.gapL),
       child: Column(
@@ -155,11 +192,20 @@ class _AiAssistPanelState extends State<AiAssistPanel> {
                   size: 18, color: AppColors.accent),
               const SizedBox(width: 6),
               Text('AI 작성 도우미', style: AppTextStyles.label),
+              const Spacer(),
+              Text(
+                '오늘 $_remaining/${status.dailyLimit}회 남음',
+                style: AppTextStyles.caption.copyWith(
+                  color: usedUp ? AppColors.error : AppColors.textHint,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 4),
           Text(
-            '결과를 확인하고 고친 뒤에 글에 넣을 수 있어요.',
+            usedUp
+                ? '오늘 사용 횟수를 모두 썼어요. 내일 다시 이용해 주세요.'
+                : '결과를 확인하고 고친 뒤에 글에 넣을 수 있어요.',
             style: AppTextStyles.caption.copyWith(color: AppColors.textHint),
           ),
           const SizedBox(height: AppSizes.gapM),
@@ -174,7 +220,8 @@ class _AiAssistPanelState extends State<AiAssistPanel> {
                 AiTask.summary,
               ])
                 ActionChip(
-                  onPressed: _running == null ? () => _run(task) : null,
+                  onPressed:
+                      _running == null && !usedUp ? () => _run(task) : null,
                   backgroundColor: AppColors.surface,
                   side: const BorderSide(color: AppColors.border),
                   avatar: _running == task

@@ -18,6 +18,7 @@ import 'package:mobile/data/repositories/notification_repository.dart';
 import 'package:mobile/data/repositories/post_repository.dart';
 import 'package:mobile/features/admin/admin_screen.dart';
 import 'package:mobile/features/auth/auth_provider.dart';
+import 'package:mobile/features/post/widgets/ai_assist_panel.dart';
 import 'package:mobile/features/club/club_provider.dart';
 import 'package:mobile/features/mypage/membership_provider.dart';
 import 'package:mobile/features/notification/notification_provider.dart';
@@ -445,6 +446,8 @@ void main() {
     expect(find.textContaining('예시 응답 모드'), findsOneWidget);
     await tester.tap(find.text('함께할 신입 부원을 모집합니다'));
     await tester.pumpAndSettle();
+    // 한 번 썼으니 남은 횟수 1 줄어듦
+    expect(find.text('오늘 19/20회 남음'), findsOneWidget);
     expect(
       tester.widget<TextFormField>(find.byType(TextFormField).at(0))
           .controller!
@@ -801,5 +804,49 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('동아리 부원만 보고 댓글을 달 수 있어요'), findsOneWidget);
     expect(find.text('글을 올리면 동아리 부원들에게 알림이 가요.'), findsOneWidget);
+  });
+
+  group('AI 작성 도우미 사용 조건', () {
+    Future<void> pumpPanel(WidgetTester tester, MockAiRepository repo) async {
+      await tester.pumpWidget(
+        Provider<AiRepository>.value(
+          value: repo,
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: AiAssistPanel(
+                postType: 'NOTICE',
+                titleController: TextEditingController(),
+                contentController:
+                    TextEditingController(text: '신입 부원 모집합니다'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('쓸 수 없는 사용자에게는 AI 도우미가 보이지 않는다', (tester) async {
+      await pumpPanel(tester, MockAiRepository(allowed: false));
+      expect(find.text('AI 작성 도우미'), findsNothing);
+    });
+
+    testWidgets('오늘 횟수를 다 쓰면 버튼이 막히고 안내가 뜬다', (tester) async {
+      await pumpPanel(tester, MockAiRepository(dailyLimit: 1));
+      expect(find.text('오늘 1/1회 남음'), findsOneWidget);
+
+      await tester.tap(find.text('문장 다듬기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(OutlinedButton, '닫기'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('오늘 0/1회 남음'), findsOneWidget);
+      expect(find.text('오늘 사용 횟수를 모두 썼어요. 내일 다시 이용해 주세요.'),
+          findsOneWidget);
+      final chip = tester.widget<ActionChip>(
+          find.widgetWithText(ActionChip, '문장 다듬기'));
+      expect(chip.onPressed, isNull);
+    });
   });
 }
