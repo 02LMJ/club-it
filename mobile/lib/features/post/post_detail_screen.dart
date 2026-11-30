@@ -16,6 +16,7 @@ import '../../data/models/post.dart';
 import '../../data/repositories/post_repository.dart';
 import '../auth/auth_provider.dart';
 import '../club/club_provider.dart';
+import 'widgets/post_tile.dart';
 
 /// S06 게시물 상세
 /// 종류 뱃지·제목 / 작성자·날짜 / 본문 / 댓글 목록 / 하단 고정 댓글 입력창
@@ -288,7 +289,15 @@ class _PostBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AppBadge.postType(post.typeLabel, isNotice: post.isNotice),
+        Row(
+          children: [
+            AppBadge.postType(post.typeLabel, isNotice: post.isNotice),
+            if (post.isMembersOnly) ...[
+              const SizedBox(width: 6),
+              const MembersOnlyBadge(),
+            ],
+          ],
+        ),
         const SizedBox(height: AppSizes.gapM),
         Text(post.title, style: AppTextStyles.headline),
         const SizedBox(height: AppSizes.gapS),

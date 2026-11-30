@@ -7,12 +7,13 @@ import '../models/post.dart';
 abstract class PostRepository {
   Future<Post> fetchPost(int postId);
 
-  /// 게시물 작성 (동아리 임원만)
+  /// 게시물 작성 (동아리 임원만). visibility: PUBLIC(전체 공개) / MEMBERS(부원 전용)
   Future<Post> createPost(
     int clubId, {
     required String type,
     required String title,
     required String content,
+    String visibility = 'PUBLIC',
   });
 
   /// 게시물 수정 (작성자만)
@@ -21,6 +22,7 @@ abstract class PostRepository {
     required String type,
     required String title,
     required String content,
+    String visibility = 'PUBLIC',
   });
 
   /// 게시물 삭제 (작성자 또는 동아리 임원)
@@ -54,9 +56,11 @@ class ApiPostRepository implements PostRepository {
     required String type,
     required String title,
     required String content,
+    String visibility = 'PUBLIC',
   }) async {
     final data = await _api.post('/clubs/$clubId/posts', body: {
       'post_type': type,
+      'visibility': visibility,
       'title': title,
       'content': content,
     });
@@ -70,9 +74,11 @@ class ApiPostRepository implements PostRepository {
     required String type,
     required String title,
     required String content,
+    String visibility = 'PUBLIC',
   }) async {
     final data = await _api.patch('/posts/$postId', body: {
       'post_type': type,
+      'visibility': visibility,
       'title': title,
       'content': content,
     });
@@ -146,6 +152,7 @@ class MockPostRepository implements PostRepository {
     required String type,
     required String title,
     required String content,
+    String visibility = 'PUBLIC',
   }) async {
     final post = Post(
       id: _nextId++,
@@ -156,6 +163,7 @@ class MockPostRepository implements PostRepository {
       title: title,
       content: content,
       createdAt: DateTime.now(),
+      visibility: visibility,
     );
     _posts.add(post);
     return post;
@@ -167,6 +175,7 @@ class MockPostRepository implements PostRepository {
     required String type,
     required String title,
     required String content,
+    String visibility = 'PUBLIC',
   }) async {
     final index = _posts.indexWhere((p) => p.id == postId);
     final old = _posts[index];
@@ -180,6 +189,7 @@ class MockPostRepository implements PostRepository {
       content: content,
       createdAt: old.createdAt,
       commentCount: old.commentCount,
+      visibility: visibility,
     );
     _posts[index] = updated;
     return updated;

@@ -56,7 +56,7 @@ const List<Club> mockClubs = [
   ),
 ];
 
-/// 가짜 게시물 (CATS 2개, 울림 1개)
+/// 가짜 게시물 (CATS 2개, COSMIC 부원 전용 1개, 울림 1개)
 final List<Post> mockPosts = [
   Post(
     id: 1,
@@ -88,5 +88,18 @@ final List<Post> mockPosts = [
     title: '울림 정기 공연 안내',
     content: '12월 첫째 주 금요일 저녁, 학생회관 소극장에서 정기 공연을 합니다.',
     createdAt: DateTime(2026, 11, 20, 15, 0),
+  ),
+  // 학생1은 COSMIC 부원이 아니라서 서버가 제목·내용을 가려서 보냄 (locked)
+  Post(
+    id: 4,
+    clubId: 2,
+    authorId: 2,
+    authorName: '김임원',
+    type: 'NOTICE',
+    title: '부원 전용 게시물입니다',
+    content: '',
+    createdAt: DateTime(2026, 11, 28, 20, 0),
+    visibility: 'MEMBERS',
+    locked: true,
   ),
 ];

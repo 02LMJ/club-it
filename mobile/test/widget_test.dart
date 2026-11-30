@@ -758,4 +758,48 @@ void main() {
     expect(find.widgetWithText(FilledButton, '가입 신청하기'), findsOneWidget);
     expect(find.text('글쓰기'), findsNothing); // 임원 기능도 사라짐
   });
+
+  testWidgets('부원이 아니면 부원 전용 글은 자물쇠로 보이고 열리지 않는다', (tester) async {
+    await pumpApp(tester);
+    await tester.enterText(loginField(0), FakeAuthRepository.validEmail);
+    await tester.enterText(
+        loginField(1), FakeAuthRepository.validPassword);
+    await tester.tap(find.widgetWithText(FilledButton, '로그인'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, 'COSMIC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Card, 'COSMIC'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('게시판 1'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('부원 전용 게시물이에요'), findsOneWidget);
+    await tester.tap(find.text('부원 전용 게시물이에요'));
+    await tester.pumpAndSettle();
+    expect(find.text('동아리 부원만 볼 수 있는 게시물이에요.'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing); // 상세로 안 넘어감
+  });
+
+  testWidgets('글쓰기에서 부원 전용을 고르면 안내 문구가 바뀐다', (tester) async {
+    await pumpApp(tester);
+    await tester.enterText(loginField(0), FakeAuthRepository.validEmail);
+    await tester.enterText(
+        loginField(1), FakeAuthRepository.validPassword);
+    await tester.tap(find.widgetWithText(FilledButton, '로그인'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '울림');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Card, '울림'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('글쓰기'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('모든 학생이 보고 댓글을 달 수 있어요.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, '부원 전용'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('동아리 부원만 보고 댓글을 달 수 있어요'), findsOneWidget);
+    expect(find.text('글을 올리면 동아리 부원들에게 알림이 가요.'), findsOneWidget);
+  });
 }

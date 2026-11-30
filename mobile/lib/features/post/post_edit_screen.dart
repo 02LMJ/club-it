@@ -14,7 +14,8 @@ import 'widgets/ai_assist_panel.dart';
 
 /// S07 게시물 작성·수정 (동아리 임원)
 /// - clubId만 주면 새 글 작성, postId를 주면 기존 글 수정
-/// - 종류(공지·모집·홍보) / 제목 / 내용 / AI 작성 도우미, 오른쪽 위 [등록]·[저장]
+/// - 종류(공지·모집·홍보) / 공개 범위(전체·부원 전용) / 제목 / 내용 / AI 작성 도우미
+/// - 오른쪽 위 [등록]·[저장]
 /// - 저장에 성공하면 true를 돌려주며 닫힘 (이전 화면이 목록을 새로고침)
 class PostEditScreen extends StatefulWidget {
   const PostEditScreen({super.key, this.clubId, this.postId})
@@ -43,6 +44,13 @@ class _PostEditScreenState extends State<PostEditScreen> {
 
   String _type = 'NOTICE';
 
+  /// PUBLIC(전체 공개) / MEMBERS(부원 전용)
+  String _visibility = 'PUBLIC';
+  static const _visibilities = <(String, String)>[
+    ('PUBLIC', '전체 공개'),
+    ('MEMBERS', '부원 전용'),
+  ];
+
   /// 글이 올라갈 동아리 (수정일 때는 불러온 글에서 알아냄) → AI에 동아리 정보 전달
   int? _clubId;
   bool _isLoading = false;
@@ -54,7 +62,8 @@ class _PostEditScreenState extends State<PostEditScreen> {
 
   PostRepository get _repo => context.read<PostRepository>();
 
-  String get _snapshot => '$_type|${_title.text}|${_content.text}';
+  String get _snapshot =>
+      '$_type|$_visibility|${_title.text}|${_content.text}';
   bool get _isDirty => _snapshot != _initial;
 
   @override
@@ -88,6 +97,7 @@ class _PostEditScreenState extends State<PostEditScreen> {
       if (!mounted) return;
       setState(() {
         _type = post.type;
+        _visibility = post.visibility;
         _clubId = post.clubId;
         _title.text = post.title;
         _content.text = post.content;
@@ -114,10 +124,16 @@ class _PostEditScreenState extends State<PostEditScreen> {
       final content = _content.text.trim();
       if (widget.isEdit) {
         await _repo.updatePost(widget.postId!,
-            type: _type, title: title, content: content);
+            type: _type,
+            title: title,
+            content: content,
+            visibility: _visibility);
       } else {
         await _repo.createPost(widget.clubId!,
-            type: _type, title: title, content: content);
+            type: _type,
+            title: title,
+            content: content,
+            visibility: _visibility);
       }
       _initial = _snapshot; // 저장했으니 나갈 때 확인 창 안 띄움
       messenger
@@ -214,6 +230,28 @@ class _PostEditScreenState extends State<PostEditScreen> {
                       ),
                   ],
                 ),
+                const SizedBox(height: AppSizes.gapL),
+                Text('공개 범위', style: AppTextStyles.label),
+                const SizedBox(height: AppSizes.gapS),
+                Wrap(
+                  spacing: AppSizes.gapS,
+                  children: [
+                    for (final (value, label) in _visibilities)
+                      CategoryChip(
+                        label: label,
+                        selected: _visibility == value,
+                        onTap: () => setState(() => _visibility = value),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _visibility == 'MEMBERS'
+                      ? '동아리 부원만 보고 댓글을 달 수 있어요. 다른 학생에게는 자물쇠로 표시돼요.'
+                      : '모든 학생이 보고 댓글을 달 수 있어요.',
+                  style: AppTextStyles.caption
+                      .copyWith(color: AppColors.textHint),
+                ),
                 const SizedBox(height: AppSizes.gapXL),
                 AppTextField(
                   controller: _title,
@@ -244,7 +282,9 @@ class _PostEditScreenState extends State<PostEditScreen> {
                 if (!widget.isEdit) ...[
                   const SizedBox(height: AppSizes.gapM),
                   Text(
-                    '글을 올리면 이 동아리를 즐겨찾기한 학생들에게 알림이 가요.',
+                    _visibility == 'MEMBERS'
+                        ? '글을 올리면 동아리 부원들에게 알림이 가요.'
+                        : '글을 올리면 이 동아리를 즐겨찾기한 학생들에게 알림이 가요.',
                     style: AppTextStyles.caption
                         .copyWith(color: AppColors.textHint),
                   ),
