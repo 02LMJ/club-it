@@ -10,6 +10,8 @@ class Post {
     required this.content,
     required this.createdAt,
     this.commentCount = 0,
+    this.visibility = 'PUBLIC',
+    this.locked = false,
   });
 
   final int id;
@@ -24,7 +26,14 @@ class Post {
   final DateTime createdAt;
   final int commentCount;
 
+  /// PUBLIC(전체 공개) / MEMBERS(동아리 부원 전용)
+  final String visibility;
+
+  /// 부원 전용 글인데 내가 부원이 아니라 제목·내용이 가려진 상태 (서버가 판단)
+  final bool locked;
+
   bool get isNotice => type == 'NOTICE';
+  bool get isMembersOnly => visibility == 'MEMBERS';
 
   String get typeLabel => switch (type) {
         'RECRUIT' => '모집',
@@ -44,6 +53,8 @@ class Post {
       content: json['content'] as String? ?? '',
       createdAt: DateTime.parse(json['created_at'] as String),
       commentCount: json['comment_count'] as int? ?? 0,
+      visibility: json['visibility'] as String? ?? 'PUBLIC',
+      locked: json['locked'] as bool? ?? false,
     );
   }
 }

@@ -153,6 +153,13 @@ class ClubProvider extends ChangeNotifier {
     return fetchClubDetail(clubId);
   }
 
+  /// 동아리 탈퇴 후 최신 상세를 돌려줌 (멤버 수가 바뀌니 목록도 새로고침)
+  Future<Club> leaveClub(int clubId) async {
+    await _repository.leaveClub(clubId);
+    loadClubs();
+    return fetchClubDetail(clubId);
+  }
+
   /// 별을 누르면 화면에 먼저 반영하고 서버에 저장.
   /// 서버 저장에 실패하면 원래대로 되돌리고 [ApiException]을 던진다.
   Future<void> toggleFavorite(int clubId) async {

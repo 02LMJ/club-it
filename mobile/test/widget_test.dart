@@ -18,6 +18,7 @@ import 'package:mobile/data/repositories/notification_repository.dart';
 import 'package:mobile/data/repositories/post_repository.dart';
 import 'package:mobile/features/admin/admin_screen.dart';
 import 'package:mobile/features/auth/auth_provider.dart';
+import 'package:mobile/features/post/widgets/ai_assist_panel.dart';
 import 'package:mobile/features/club/club_provider.dart';
 import 'package:mobile/features/mypage/membership_provider.dart';
 import 'package:mobile/features/notification/notification_provider.dart';
@@ -42,6 +43,14 @@ class FakeAuthRepository implements AuthRepository {
     required String email,
     required String password,
   }) async {}
+
+  @override
+  Future<void> deleteAccount(String password) async {
+    if (password != validPassword) {
+      throw const ApiException(
+          statusCode: 401, message: '비밀번호가 올바르지 않습니다.');
+    }
+  }
 
   @override
   Future<User> fetchMe() async => const User(
@@ -445,6 +454,8 @@ void main() {
     expect(find.textContaining('예시 응답 모드'), findsOneWidget);
     await tester.tap(find.text('함께할 신입 부원을 모집합니다'));
     await tester.pumpAndSettle();
+    // 한 번 썼으니 남은 횟수 1 줄어듦
+    expect(find.text('오늘 19/20회 남음'), findsOneWidget);
     expect(
       tester.widget<TextFormField>(find.byType(TextFormField).at(0))
           .controller!
@@ -674,5 +685,217 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.textContaining('즐겨찾는 동아리'), findsNothing);
+  });
+
+  testWidgets('임원은 부원을 임원으로 지정·해제하고, 사유를 적어 내보낼 수 있다',
+      (tester) async {
+    await pumpApp(tester);
+    await tester.enterText(loginField(0), FakeAuthRepository.validEmail);
+    await tester.enterText(
+        loginField(1), FakeAuthRepository.validPassword);
+    await tester.tap(find.widgetWithText(FilledButton, '로그인'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '울림');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Card, '울림'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('부원 목록'));
+    await tester.pumpAndSettle();
+    expect(find.text('부원 2명 · 임원 1명'), findsOneWidget);
+    // 본인(학생1)은 메뉴 없음 → 메뉴는 김부원 1개
+    expect(find.byTooltip('부원 메뉴'), findsOneWidget);
+
+    // 김부원 임원으로 지정
+    await tester.tap(find.byTooltip('부원 메뉴'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('임원으로 지정'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '지정'));
+    await tester.pumpAndSettle();
+    expect(find.text('부원 2명 · 임원 2명'), findsOneWidget);
+
+    // 다시 부원으로 변경
+    await tester.tap(find.byTooltip('부원 메뉴'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('부원으로 변경'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '변경'));
+    await tester.pumpAndSettle();
+    expect(find.text('부원 2명 · 임원 1명'), findsOneWidget);
+
+    // 내보내기 (사유 입력)
+    await tester.tap(find.byTooltip('부원 메뉴'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('내보내기'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '한 학기 동안 활동 불참');
+    await tester.tap(find.widgetWithText(FilledButton, '내보내기'));
+    await tester.pumpAndSettle();
+    expect(find.text('김부원님을 내보냈어요.'), findsOneWidget);
+    expect(find.text('부원 1명 · 임원 1명'), findsOneWidget);
+  });
+
+  testWidgets('가입한 동아리에서 ⋮ → 동아리 탈퇴하면 다시 신청할 수 있게 된다',
+      (tester) async {
+    await pumpApp(tester);
+    await tester.enterText(loginField(0), FakeAuthRepository.validEmail);
+    await tester.enterText(
+        loginField(1), FakeAuthRepository.validPassword);
+    await tester.tap(find.widgetWithText(FilledButton, '로그인'));
+    await tester.pumpAndSettle();
+
+    // 가입 안 한 CATS에는 ⋮ 없음
+    await tester.tap(find.text('CATS'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('더보기'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // 학생1이 임원인 울림 → 탈퇴
+    await tester.enterText(find.byType(TextField).first, '울림');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Card, '울림'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('더보기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('동아리 탈퇴'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('임원 권한도 함께 사라져요'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, '탈퇴'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('울림에서 탈퇴했어요.'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, '가입 신청하기'), findsOneWidget);
+    expect(find.text('글쓰기'), findsNothing); // 임원 기능도 사라짐
+  });
+
+  testWidgets('부원이 아니면 부원 전용 글은 자물쇠로 보이고 열리지 않는다', (tester) async {
+    await pumpApp(tester);
+    await tester.enterText(loginField(0), FakeAuthRepository.validEmail);
+    await tester.enterText(
+        loginField(1), FakeAuthRepository.validPassword);
+    await tester.tap(find.widgetWithText(FilledButton, '로그인'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, 'COSMIC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Card, 'COSMIC'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('게시판 1'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('부원 전용 게시물이에요'), findsOneWidget);
+    await tester.tap(find.text('부원 전용 게시물이에요'));
+    await tester.pumpAndSettle();
+    expect(find.text('동아리 부원만 볼 수 있는 게시물이에요.'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing); // 상세로 안 넘어감
+  });
+
+  testWidgets('글쓰기에서 부원 전용을 고르면 안내 문구가 바뀐다', (tester) async {
+    await pumpApp(tester);
+    await tester.enterText(loginField(0), FakeAuthRepository.validEmail);
+    await tester.enterText(
+        loginField(1), FakeAuthRepository.validPassword);
+    await tester.tap(find.widgetWithText(FilledButton, '로그인'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '울림');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Card, '울림'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('글쓰기'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('모든 학생이 보고 댓글을 달 수 있어요.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, '부원 전용'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('동아리 부원만 보고 댓글을 달 수 있어요'), findsOneWidget);
+    expect(find.text('글을 올리면 동아리 부원들에게 알림이 가요.'), findsOneWidget);
+  });
+
+  group('AI 작성 도우미 사용 조건', () {
+    Future<void> pumpPanel(WidgetTester tester, MockAiRepository repo) async {
+      await tester.pumpWidget(
+        Provider<AiRepository>.value(
+          value: repo,
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: AiAssistPanel(
+                postType: 'NOTICE',
+                titleController: TextEditingController(),
+                contentController:
+                    TextEditingController(text: '신입 부원 모집합니다'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('쓸 수 없는 사용자에게는 AI 도우미가 보이지 않는다', (tester) async {
+      await pumpPanel(tester, MockAiRepository(allowed: false));
+      expect(find.text('AI 작성 도우미'), findsNothing);
+    });
+
+    testWidgets('오늘 횟수를 다 쓰면 버튼이 막히고 안내가 뜬다', (tester) async {
+      await pumpPanel(tester, MockAiRepository(dailyLimit: 1));
+      expect(find.text('오늘 1/1회 남음'), findsOneWidget);
+
+      await tester.tap(find.text('문장 다듬기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(OutlinedButton, '닫기'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('오늘 0/1회 남음'), findsOneWidget);
+      expect(find.text('오늘 사용 횟수를 모두 썼어요. 내일 다시 이용해 주세요.'),
+          findsOneWidget);
+      final chip = tester.widget<ActionChip>(
+          find.widgetWithText(ActionChip, '문장 다듬기'));
+      expect(chip.onPressed, isNull);
+    });
+  });
+
+  testWidgets('마이 → 회원 탈퇴: 비밀번호가 틀리면 안내, 맞으면 탈퇴 후 시작 화면',
+      (tester) async {
+    await pumpApp(tester);
+    await tester.enterText(loginField(0), FakeAuthRepository.validEmail);
+    await tester.enterText(
+        loginField(1), FakeAuthRepository.validPassword);
+    await tester.tap(find.widgetWithText(FilledButton, '로그인'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('마이'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '회원 탈퇴'));
+    await tester.pumpAndSettle();
+    expect(find.text('탈퇴하기 전에 확인해 주세요'), findsOneWidget);
+
+    // 동의 체크 전에는 버튼 비활성
+    final button = find.widgetWithText(FilledButton, '탈퇴하기');
+    await tester.ensureVisible(button);
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+
+    // 틀린 비밀번호 → 안내, 로그인 상태 유지
+    await tester.enterText(find.byType(TextFormField), 'wrong-password');
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '탈퇴'));
+    await tester.pumpAndSettle();
+    expect(find.text('비밀번호가 올바르지 않습니다.'), findsOneWidget);
+    expect(find.text('탈퇴하기 전에 확인해 주세요'), findsOneWidget);
+
+    // 맞는 비밀번호 → 탈퇴 → 시작 화면
+    await tester.enterText(
+        find.byType(TextFormField), FakeAuthRepository.validPassword);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '탈퇴'));
+    await tester.pumpAndSettle();
+    expect(find.text('우리 학교 동아리, 한 곳에서'), findsOneWidget);
   });
 }

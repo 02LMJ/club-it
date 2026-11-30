@@ -39,13 +39,18 @@ class ApiClient {
   Future<dynamic> patch(String path, {Object? body}) =>
       _send('PATCH', path, body: body);
 
-  Future<dynamic> delete(String path) => _send('DELETE', path);
+  /// [logoutOn401]: false면 401이 와도 자동 로그아웃하지 않음
+  /// (회원 탈퇴처럼 비밀번호가 틀려서 401이 오는 요청용)
+  Future<dynamic> delete(String path,
+          {Object? body, bool logoutOn401 = true}) =>
+      _send('DELETE', path, body: body, logoutOn401: logoutOn401);
 
   Future<dynamic> _send(
     String method,
     String path, {
     Map<String, String>? query,
     Object? body,
+    bool logoutOn401 = true,
   }) async {
     var uri = Uri.parse('$baseUrl$path');
     if (query != null && query.isNotEmpty) {
@@ -79,7 +84,7 @@ class ApiClient {
     final status = response.statusCode;
     if (status >= 200 && status < 300) return data;
 
-    if (status == 401 && token != null) onUnauthorized?.call();
+    if (status == 401 && token != null && logoutOn401) onUnauthorized?.call();
     throw ApiException(statusCode: status, message: _errorMessage(status, data));
   }
 

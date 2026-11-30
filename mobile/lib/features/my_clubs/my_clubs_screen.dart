@@ -104,7 +104,7 @@ class _Section extends StatelessWidget {
   }
 }
 
-/// 신청 한 건: 동아리명·상태 뱃지 / 신청일 / (거절이면) 거절 사유
+/// 신청 한 건: 동아리명·상태 뱃지 / 가입일(승인일)·신청일 / (거절·내보내짐이면) 사유
 class _MembershipTile extends StatelessWidget {
   const _MembershipTile({required this.membership});
 
@@ -137,11 +137,11 @@ class _MembershipTile extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             m.status == 'APPROVED'
-                ? '${formatShortDate(m.joinDate)} 가입'
+                ? '${formatDate(m.joinedDate)} 가입'
                 : '${formatShortDate(m.joinDate)} 신청',
             style: AppTextStyles.caption.copyWith(color: AppColors.textHint),
           ),
-          if (m.status == 'REJECTED' &&
+          if ((m.status == 'REJECTED' || m.status == 'REMOVED') &&
               (m.rejectReason?.isNotEmpty ?? false)) ...[
             const SizedBox(height: AppSizes.gapS),
             Container(
@@ -151,7 +151,8 @@ class _MembershipTile extends StatelessWidget {
                 color: AppColors.background,
                 borderRadius: BorderRadius.circular(AppSizes.radiusS),
               ),
-              child: Text('거절 사유: ${m.rejectReason}',
+              child: Text(
+                  '${m.status == 'REMOVED' ? '내보낸 사유' : '거절 사유'}: ${m.rejectReason}',
                   style: AppTextStyles.bodySecondary),
             ),
           ],

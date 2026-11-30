@@ -14,6 +14,7 @@ import '../../features/club_admin/members_screen.dart';
 import '../../features/dev/design_preview_screen.dart';
 import '../../features/my_clubs/my_clubs_screen.dart';
 import '../../features/mypage/my_screen.dart';
+import '../../features/mypage/withdraw_screen.dart';
 import '../../features/notification/notification_screen.dart';
 import '../../features/post/post_detail_screen.dart';
 import '../../features/recommend/recommend_screen.dart';
@@ -32,6 +33,7 @@ import 'route_paths.dart';
 /// /clubs/:id/members         부원 목록 (임원)
 /// /clubs/new, /clubs/:id/edit 동아리 등록 / 정보 수정·삭제
 /// /admin                     관리자 메뉴
+/// /withdraw                  회원 탈퇴
 GoRouter createRouter(AuthProvider auth) {
   return GoRouter(
     initialLocation: RoutePaths.home,
@@ -100,6 +102,11 @@ GoRouter createRouter(AuthProvider auth) {
       GoRoute(
         path: RoutePaths.notifications,
         builder: (context, state) => const NotificationScreen(),
+      ),
+      // 회원 탈퇴 (마이 → 회원 탈퇴)
+      GoRoute(
+        path: RoutePaths.withdraw,
+        builder: (context, state) => const WithdrawScreen(),
       ),
       // 관리자 메뉴 (시스템 관리자만, 서버에서도 관리자 확인)
       GoRoute(

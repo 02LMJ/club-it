@@ -83,6 +83,13 @@ class AuthProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// 회원 탈퇴 → 성공하면 로그아웃 (router가 시작 화면으로 이동)
+  /// 실패하면 [ApiException]을 그대로 던짐 (화면에서 안내)
+  Future<void> deleteAccount(String password) async {
+    await _repository.deleteAccount(password);
+    await logout();
+  }
+
   Future<void> logout() async {
     await _tokenStorage.clear();
     _user = null;

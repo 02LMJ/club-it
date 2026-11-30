@@ -18,9 +18,11 @@ class MembershipProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
-  /// 취소한 신청은 목록에서 숨김
-  List<MyMembership> get items =>
-      _items.where((m) => m.status != 'CANCELED').toList();
+  /// 본인이 정리한 내역(신청 취소·탈퇴)은 목록에서 숨김
+  /// 거절·내보내짐은 사유를 확인할 수 있게 남김
+  List<MyMembership> get items => _items
+      .where((m) => m.status != 'CANCELED' && m.status != 'LEFT')
+      .toList();
 
   List<MyMembership> get joined =>
       items.where((m) => m.status == 'APPROVED').toList();
