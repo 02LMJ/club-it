@@ -14,7 +14,9 @@ USE clubit;
 
 -- 1) 승인일
 ALTER TABLE membership ADD COLUMN approved_at DATETIME NULL AFTER message;
+SET SQL_SAFE_UPDATES = 0;  -- Workbench Safe Updates(1175) 때문에 UPDATE가 막히지 않도록
 UPDATE membership SET approved_at = join_date WHERE status = 'APPROVED' AND approved_at IS NULL;
+SET SQL_SAFE_UPDATES = 1;
 
 -- 2) 가입 상태 값 추가
 ALTER TABLE membership DROP CHECK ck_membership_status;
