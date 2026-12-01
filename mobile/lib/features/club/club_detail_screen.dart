@@ -188,6 +188,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
   Widget build(BuildContext context) {
     final club = _club;
     final isFavorite = context.watch<ClubProvider>().isFavorite(widget.clubId);
+    final notifyOn = context.watch<ClubProvider>().isNotifyOn(widget.clubId);
     final isAdmin = context.watch<AuthProvider>().user?.isAdmin ?? false;
 
     if (club == null) {
@@ -229,6 +230,23 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
                 color: isFavorite ? AppColors.favorite : AppColors.textPrimary,
               ),
             ),
+            // 즐겨찾기한 동아리만: 새 글 알림 켜기/끄기
+            if (isFavorite)
+              IconButton(
+                tooltip: notifyOn ? '새 글 알림 끄기' : '새 글 알림 켜기',
+                onPressed: () => toggleNotifyWithFeedback(
+                  context,
+                  club.id,
+                  isMember: club.myStatus == 'APPROVED',
+                ),
+                icon: Icon(
+                  notifyOn
+                      ? Icons.notifications_active_rounded
+                      : Icons.notifications_off_outlined,
+                  size: 26,
+                  color: notifyOn ? AppColors.textPrimary : AppColors.textHint,
+                ),
+              ),
             // 가입한 동아리면 ⋮ → 동아리 탈퇴
             if (club.myStatus == 'APPROVED')
               PopupMenuButton<String>(

@@ -15,6 +15,9 @@ class ClubProvider extends ChangeNotifier {
 
   List<Club> _clubs = [];
   final Set<int> _favoriteIds = {};
+
+  /// 즐겨찾기 중 새 글 알림을 끈 동아리 (즐겨찾기하면 기본은 알림 켜짐)
+  final Set<int> _mutedIds = {};
   String _keyword = '';
   String? _selectedCategory; // null이면 '전체'
   bool _recruitingOnly = false;
@@ -85,6 +88,10 @@ class ClubProvider extends ChangeNotifier {
 
   bool isFavorite(int clubId) => _favoriteIds.contains(clubId);
 
+  /// 즐겨찾기한 동아리의 새 글 알림이 켜져 있는지
+  bool isNotifyOn(int clubId) =>
+      _favoriteIds.contains(clubId) && !_mutedIds.contains(clubId);
+
   Future<void> loadClubs() async {
     _isLoading = true;
     _errorMessage = null;
@@ -95,6 +102,7 @@ class ClubProvider extends ChangeNotifier {
       _favoriteIds
         ..clear()
         ..addAll(_clubs.where((c) => c.isFavorite).map((c) => c.id));
+      await _loadMuted();
     } on ApiException catch (e) {
       _errorMessage = e.message;
     } catch (_) {
@@ -102,6 +110,32 @@ class ClubProvider extends ChangeNotifier {
     } finally {
       _isLoading = false;
       notifyListeners();
+    }
+  }
+
+  /// 알림 끈 즐겨찾기 불러오기. 실패해도 목록은 보여줌 (모두 켜진 것으로 표시)
+  Future<void> _loadMuted() async {
+    try {
+      final muted = await _repository.fetchMutedFavorites();
+      _mutedIds
+        ..clear()
+        ..addAll(muted);
+    } catch (_) {
+      _mutedIds.clear();
+    }
+  }
+
+  /// 새 글 알림 켜기/끄기. 화면에 먼저 반영하고, 서버 저장에 실패하면 되돌리고 다시 던짐
+  Future<void> toggleNotify(int clubId) async {
+    final wasOn = isNotifyOn(clubId);
+    wasOn ? _mutedIds.add(clubId) : _mutedIds.remove(clubId);
+    notifyListeners();
+    try {
+      await _repository.setFavoriteNotify(clubId, !wasOn);
+    } catch (_) {
+      wasOn ? _mutedIds.remove(clubId) : _mutedIds.add(clubId);
+      notifyListeners();
+      rethrow;
     }
   }
 
@@ -184,6 +218,7 @@ class ClubProvider extends ChangeNotifier {
 
   void _setFavorite(int clubId, bool value) {
     value ? _favoriteIds.add(clubId) : _favoriteIds.remove(clubId);
+    _mutedIds.remove(clubId); // 새로 즐겨찾기하면 서버도 알림 켜짐으로 시작
     notifyListeners();
   }
 
@@ -191,6 +226,7 @@ class ClubProvider extends ChangeNotifier {
   void clear() {
     _clubs = [];
     _favoriteIds.clear();
+    _mutedIds.clear();
     _keyword = '';
     _selectedCategory = null;
     _recruitingOnly = false;

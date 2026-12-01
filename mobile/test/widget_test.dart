@@ -42,7 +42,15 @@ class FakeAuthRepository implements AuthRepository {
     required String name,
     required String email,
     required String password,
-  }) async {}
+    required String studentNo,
+  }) async {
+    if (studentNo == takenStudentNo) {
+      throw const ApiException(statusCode: 409, message: '이미 가입된 학번입니다.');
+    }
+  }
+
+  /// 이미 가입된 학번 (중복 가입 안내 확인용)
+  static const takenStudentNo = '2024040001';
 
   @override
   Future<void> deleteAccount(String password) async {
@@ -897,5 +905,65 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, '탈퇴'));
     await tester.pumpAndSettle();
     expect(find.text('우리 학교 동아리, 한 곳에서'), findsOneWidget);
+  });
+
+  testWidgets('회원가입: 학번은 10자리 숫자, 이미 있는 학번이면 안내', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.widgetWithText(TextButton, '회원가입'));
+    await tester.pumpAndSettle();
+
+    Finder field(int index) => find.byType(TextFormField).at(index);
+    await tester.enterText(field(0), '새학생');
+    await tester.enterText(field(1), '20240400'); // 8자리
+    await tester.enterText(field(2), 'new@cbnu.ac.kr');
+    await tester.enterText(field(3), 'password1');
+    await tester.enterText(field(4), 'password1');
+
+    final button = find.widgetWithText(FilledButton, '가입하기');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.text('학번은 숫자 10자리로 입력해주세요.'), findsOneWidget);
+
+    await tester.enterText(field(1), FakeAuthRepository.takenStudentNo);
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.text('학번은 숫자 10자리로 입력해주세요.'), findsNothing);
+    expect(find.text('이미 가입된 학번입니다.'), findsOneWidget);
+  });
+
+  testWidgets('즐겨찾기한 동아리만 새 글 알림을 켜고 끌 수 있다', (tester) async {
+    await pumpApp(tester);
+    await tester.enterText(loginField(0), FakeAuthRepository.validEmail);
+    await tester.enterText(loginField(1), FakeAuthRepository.validPassword);
+    await tester.tap(find.widgetWithText(FilledButton, '로그인'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '울림');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Card, '울림'));
+    await tester.pumpAndSettle();
+
+    // 즐겨찾기 전에는 알림 버튼 없음
+    expect(find.byTooltip('새 글 알림 끄기'), findsNothing);
+    await tester.tap(find.byTooltip('즐겨찾기'));
+    await tester.pumpAndSettle();
+
+    // 즐겨찾기하면 알림 켜짐 → 끄기 (울림 부원이라 부원 공지 안내)
+    await tester.tap(find.byTooltip('새 글 알림 끄기'));
+    await tester.pumpAndSettle();
+    expect(find.text('새 글 알림을 껐어요. 부원 전용 공지는 계속 알려 드려요.'),
+        findsOneWidget);
+
+    await tester.tap(find.byTooltip('새 글 알림 켜기'));
+    await tester.pumpAndSettle();
+    expect(find.text('새 글 알림을 켰어요.'), findsOneWidget);
+
+    // 즐겨찾기 해제하면 알림 버튼도 사라짐
+    await tester.tap(find.byTooltip('즐겨찾기 해제'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('새 글 알림 켜기'), findsNothing);
+    expect(find.byTooltip('새 글 알림 끄기'), findsNothing);
   });
 }

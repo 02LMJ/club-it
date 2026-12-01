@@ -19,6 +19,12 @@ abstract class ClubRepository {
 
   Future<void> removeFavorite(int clubId);
 
+  /// 즐겨찾기 중 새 글 알림을 끈 동아리 id (GET /me/favorites 의 notify_enabled=false)
+  Future<Set<int>> fetchMutedFavorites();
+
+  /// 즐겨찾기한 동아리의 새 글 알림 켜기/끄기
+  Future<void> setFavoriteNotify(int clubId, bool enabled);
+
   /// 가입 신청 (신청 메시지는 선택)
   Future<void> applyJoin(int clubId, {String? message});
 
@@ -70,6 +76,21 @@ class ApiClubRepository implements ClubRepository {
   }
 
   @override
+  Future<Set<int>> fetchMutedFavorites() async {
+    final data = await _api.get('/me/favorites');
+    return {
+      for (final f in (data as List).cast<Map<String, dynamic>>())
+        if (f['notify_enabled'] == false) f['club_id'] as int,
+    };
+  }
+
+  @override
+  Future<void> setFavoriteNotify(int clubId, bool enabled) async {
+    await _api.patch('/clubs/$clubId/favorite',
+        body: {'notify_enabled': enabled});
+  }
+
+  @override
   Future<void> applyJoin(int clubId, {String? message}) async {
     await _api.post('/clubs/$clubId/join', body: {'message': message});
   }
@@ -92,6 +113,9 @@ class MockClubRepository implements ClubRepository {
 
   /// 가짜 즐겨찾기 (서버처럼 상세를 다시 불러와도 유지되도록)
   final Set<int> _favorites = {};
+
+  /// 가짜 알림 끈 즐겨찾기
+  final Set<int> _muted = {};
 
   @override
   Future<List<Club>> fetchClubs() async {
@@ -118,10 +142,24 @@ class MockClubRepository implements ClubRepository {
   }
 
   @override
-  Future<void> addFavorite(int clubId) async => _favorites.add(clubId);
+  Future<void> addFavorite(int clubId) async {
+    _favorites.add(clubId);
+    _muted.remove(clubId); // 서버처럼 새로 즐겨찾기하면 알림 켜짐
+  }
 
   @override
-  Future<void> removeFavorite(int clubId) async => _favorites.remove(clubId);
+  Future<void> removeFavorite(int clubId) async {
+    _favorites.remove(clubId);
+    _muted.remove(clubId);
+  }
+
+  @override
+  Future<Set<int>> fetchMutedFavorites() async => {..._muted};
+
+  @override
+  Future<void> setFavoriteNotify(int clubId, bool enabled) async {
+    enabled ? _muted.remove(clubId) : _muted.add(clubId);
+  }
 
   @override
   Future<void> applyJoin(int clubId, {String? message}) async {
