@@ -39,7 +39,8 @@ router = APIRouter(tags=["가입신청"])
 
 def _with_user(m: Membership, u: User) -> ApplicationOut:
     return ApplicationOut.model_validate(
-        {**MembershipOut.model_validate(m).model_dump(), "user_name": u.name, "user_email": u.email}
+        {**MembershipOut.model_validate(m).model_dump(), "user_name": u.name, "user_email": u.email,
+         "user_student_no": u.student_no}
     )
 
 

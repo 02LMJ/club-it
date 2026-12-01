@@ -13,6 +13,7 @@ from collections import defaultdict
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -76,9 +77,16 @@ def signup(data: UserCreate, db: Session = Depends(get_db)):
                             f"학교 이메일({', '.join('@' + d for d in domains)})로만 가입할 수 있습니다.")
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(status.HTTP_409_CONFLICT, "이미 가입된 이메일입니다.")
-    user = User(email=email, password=hash_password(data.password), name=data.name, role="STUDENT")
+    if db.scalar(select(User).where(User.student_no == data.student_no)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "이미 가입된 학번입니다.")
+    user = User(email=email, password=hash_password(data.password), name=data.name, role="STUDENT",
+                student_no=data.student_no)
     db.add(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:  # 같은 이메일·학번으로 동시에 가입한 경우 UNIQUE 에 걸림
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "이미 가입된 이메일 또는 학번입니다.")
     db.refresh(user)
     return user
 
@@ -151,6 +159,7 @@ def delete_me(data: AccountDelete, db: Session = Depends(get_db), user: User = D
     user.name = DELETED_NAME
     user.email = f"deleted_{uid}_{secrets.token_hex(4)}{DELETED_EMAIL_SUFFIX}"
     user.password = hash_password(secrets.token_urlsafe(32))
+    user.student_no = None  # 같은 학번으로 다시 가입할 수 있게 비움
     user.role = "STUDENT"
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

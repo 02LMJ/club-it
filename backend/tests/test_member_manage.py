@@ -26,7 +26,8 @@ def _notes(db, user_id):
 
 # ---------- 기본 흐름 + 승인일 ----------
 def test_signup_login_and_list(client, world):
-    r = client.post("/auth/signup", json={"email": "new@cbnu.ac.kr", "password": "password1", "name": "새학생"})
+    r = client.post("/auth/signup", json={"email": "new@cbnu.ac.kr", "password": "password1", "name": "새학생",
+                                           "student_no": "2025040001"})
     assert r.status_code == 201
     tok = client.post("/auth/login", json={"email": "new@cbnu.ac.kr", "password": "password1"}).json()["access_token"]
     clubs = client.get("/clubs", headers={"Authorization": f"Bearer {tok}"}).json()

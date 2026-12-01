@@ -19,8 +19,10 @@ CREATE TABLE user (
     role        VARCHAR(20)  NOT NULL DEFAULT 'STUDENT',     -- STUDENT / OFFICER / ADMIN
     created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     password    VARCHAR(255) NOT NULL,                       -- [추가] 비밀번호 해시(BCrypt) 저장 (요구사항: 해시 저장)
+    student_no  VARCHAR(20)  NULL,                           -- [추가] 학번 (회원가입 시 필수, 관리자·탈퇴 계정은 NULL)
     PRIMARY KEY (user_id),
     UNIQUE KEY uq_user_email (email),                        -- FR01-02 이메일 중복 가입 불가
+    UNIQUE KEY uq_user_student_no (student_no),              -- [추가] 같은 학번 중복 가입 불가 (NULL 끼리는 중복 아님)
     CONSTRAINT ck_user_role CHECK (role IN ('STUDENT','OFFICER','ADMIN'))
 ) ENGINE=InnoDB;
 
@@ -131,13 +133,13 @@ CREATE TABLE ai_request_log (
 -- password 는 자리표시 문자열입니다. 이 계정들로는 로그인되지 않으니,
 -- 로그인 테스트는 회원가입 API 로 계정을 새로 만들어서 하세요.
 
-INSERT INTO user (name, email, role, password) VALUES
-('관리자', 'admin@cbnu.ac.kr',    'ADMIN',   'CHANGE_ME_BCRYPT_HASH'),
-('김임원', 'officer1@cbnu.ac.kr', 'OFFICER', 'CHANGE_ME_BCRYPT_HASH'),
-('이임원', 'officer2@cbnu.ac.kr', 'OFFICER', 'CHANGE_ME_BCRYPT_HASH'),
-('박학생', 'student1@cbnu.ac.kr', 'STUDENT', 'CHANGE_ME_BCRYPT_HASH'),
-('최학생', 'student2@cbnu.ac.kr', 'STUDENT', 'CHANGE_ME_BCRYPT_HASH'),
-('정학생', 'student3@cbnu.ac.kr', 'STUDENT', 'CHANGE_ME_BCRYPT_HASH');
+INSERT INTO user (name, email, role, password, student_no) VALUES
+('관리자', 'admin@cbnu.ac.kr',    'ADMIN',   'CHANGE_ME_BCRYPT_HASH', NULL),
+('김임원', 'officer1@cbnu.ac.kr', 'OFFICER', 'CHANGE_ME_BCRYPT_HASH', '2022040001'),
+('이임원', 'officer2@cbnu.ac.kr', 'OFFICER', 'CHANGE_ME_BCRYPT_HASH', '2022040002'),
+('박학생', 'student1@cbnu.ac.kr', 'STUDENT', 'CHANGE_ME_BCRYPT_HASH', '2024040001'),
+('최학생', 'student2@cbnu.ac.kr', 'STUDENT', 'CHANGE_ME_BCRYPT_HASH', '2024040002'),
+('정학생', 'student3@cbnu.ac.kr', 'STUDENT', 'CHANGE_ME_BCRYPT_HASH', '2025040003');
 
 INSERT INTO club (club_name, description, category, recruit_status) VALUES
 ('CATS',   '컴퓨터공학 기반 학술 동아리', '학술', TRUE),
