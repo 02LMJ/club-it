@@ -185,4 +185,21 @@ def test_draft_prompt_lists_required_items():
     from app.schemas import AssistRequest
 
     p = _build_prompt(AssistRequest(task="draft", post_type="RECRUIT", text="신입 모집"), "")
-    assert "모집 기간" in p and "지원 방법" in p and "(입력 필요)" in p
+    assert "모집 기간: " in p and "지원 방법: " in p and "회비: " in p and "(입력 필요)" in p
+
+
+def test_clean_removes_echoed_instructions():
+    from app.routers.ai import _clean
+
+    raw = "소개 문단 2~3개를 쓰고, 빈 줄 후 항목을 채운다. 마크다운 기호 없이.\n\nCATS는 학술 동아리입니다.\n\n모집 기간: (입력 필요)"
+    assert _clean(raw) == "CATS는 학술 동아리입니다.\n\n모집 기간: (입력 필요)"
+    normal = "CATS는 학술 동아리입니다.\n\n회비: 1만원"
+    assert _clean(normal) == normal
+
+
+def test_draft_prompt_forbids_invented_facts():
+    from app.routers.ai import _build_prompt
+    from app.schemas import AssistRequest
+
+    p = _build_prompt(AssistRequest(task="draft", post_type="PROMO", text="해커톤 장려상"), "")
+    assert "요일" in p and "덧붙이지 마" in p and "활동 내용: " in p
