@@ -174,3 +174,12 @@ def test_pending_application_canceled_on_delete(client, world, db):
 def test_admin_cannot_delete_account(client, world):
     r = client.request("DELETE", "/auth/me", headers=auth(world["admin"]), json={"password": "test1234"})
     assert r.status_code == 400
+
+
+def test_admin_user_list_hides_deleted_accounts(client, world):
+    client.request("DELETE", "/auth/me", headers=auth(world["s1"]), json={"password": "test1234"})
+    users = client.get("/admin/users", headers=auth(world["admin"])).json()
+    assert world["s1"] not in [u["user_id"] for u in users]
+    assert all("deleted" not in u["email"] for u in users)
+    r = client.patch(f"/admin/users/{world['s1']}/role", headers=auth(world["admin"]), json={"role": "OFFICER"})
+    assert r.status_code == 404

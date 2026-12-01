@@ -178,3 +178,11 @@ def test_llm_no_retry_on_auth_error(monkeypatch):
     with pytest.raises(llm.LLMError):
         llm.generate("s", "p")
     assert len(calls) == 1
+
+
+def test_draft_prompt_lists_required_items():
+    from app.routers.ai import _build_prompt
+    from app.schemas import AssistRequest
+
+    p = _build_prompt(AssistRequest(task="draft", post_type="RECRUIT", text="신입 모집"), "")
+    assert "모집 기간" in p and "지원 방법" in p and "(입력 필요)" in p
