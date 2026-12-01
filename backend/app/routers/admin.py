@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Club, Membership, User
 from app.schemas import OfficerClub, OfficerOut, RoleUpdate, UserOut, UserRole
-from app.security import require_admin
+from app.security import DELETED_EMAIL_SUFFIX, require_admin
 
 router = APIRouter(prefix="/admin", tags=["관리자"], dependencies=[Depends(require_admin)])
 
@@ -19,7 +19,7 @@ def list_users(
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
 ):
-    stmt = select(User)
+    stmt = select(User).where(User.email.not_like(f"%{DELETED_EMAIL_SUFFIX}"))  # 탈퇴한 계정 제외
     if role:
         stmt = stmt.where(User.role == role)
     if q:
@@ -32,7 +32,7 @@ def change_role(user_id: int, data: RoleUpdate, db: Session = Depends(get_db)):
     """OFFICER(동아리 등록 권한) 지정 또는 STUDENT로 회수.
     회수해도 이미 임원인 동아리의 임원 권한은 그대로 유지 (새 동아리 등록만 막음)."""
     user = db.get(User, user_id)
-    if user is None:
+    if user is None or user.email.endswith(DELETED_EMAIL_SUFFIX):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "사용자를 찾을 수 없습니다.")
     if user.role == "ADMIN":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "관리자 계정의 권한은 변경할 수 없습니다.")

@@ -26,8 +26,16 @@ SYSTEM = (
     "너는 대학교 동아리 앱 'Club-it'의 글쓰기 도우미다. "
     "대학생이 읽기 편한 친근하고 명확한 한국어로 쓴다. "
     "사실을 지어내지 말고, 정보가 없으면 '(입력 필요)'처럼 빈칸으로 남긴다. "
-    "요청한 결과만 출력하고 인사말이나 설명은 붙이지 않는다."
+    "요청한 결과만 출력하고 인사말이나 설명은 붙이지 않는다. "
+    "앱 화면에 글자 그대로 보이므로 마크다운 기호(#, **, - 목록 기호, 표)는 쓰지 않는다."
 )
+
+# 글 종류별로 꼭 들어가야 하는 정보 (초안에 빠지면 '(입력 필요)'로 표시하게 함)
+REQUIRED_ITEMS = {
+    "RECRUIT": "활동 소개, 모집 대상, 모집 기간, 지원 방법, 회비, 활동 일정·장소",
+    "NOTICE": "무엇을 알리는지, 날짜·시간, 장소, 준비물이나 해야 할 일",
+    "PROMO": "활동 내용, 일시, 참여 방법",
+}
 
 
 def _build_prompt(req: AssistRequest, club_info: str) -> str:
@@ -37,7 +45,8 @@ def _build_prompt(req: AssistRequest, club_info: str) -> str:
         return f"{base}\n아래 본문에 어울리는 제목 후보 5개를 한 줄에 하나씩, 번호 없이 30자 이내로 써줘.\n\n본문:\n{req.text}"
     if req.task == "draft":
         return (f"{base}\n아래 키워드/메모를 바탕으로 {kind} 본문 초안을 써줘. "
-                f"모집 기간, 장소처럼 메모에 없는 정보는 '(입력 필요)'로 남겨줘.\n\n키워드/메모:\n{req.text}")
+                f"{kind}에는 다음 정보가 들어가야 해: {REQUIRED_ITEMS[req.post_type]}. "
+                f"메모에 없는 정보는 지어내지 말고 '(입력 필요)'로 남겨줘.\n\n키워드/메모:\n{req.text}")
     if req.task == "improve":
         return f"{base}\n아래 글의 의미는 유지하고 맞춤법과 문장을 자연스럽게 다듬어줘.\n\n원문:\n{req.text}"
     return f"{base}\n아래 글을 앱 목록 미리보기용으로 2~3문장 요약해줘.\n\n원문:\n{req.text}"
