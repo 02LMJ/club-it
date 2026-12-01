@@ -5,6 +5,7 @@ class User {
     required this.email,
     required this.name,
     required this.role,
+    this.studentNo,
   });
 
   final int id;
@@ -13,6 +14,9 @@ class User {
 
   /// STUDENT / OFFICER(동아리 등록 권한) / ADMIN
   final String role;
+
+  /// 학번 (관리자 계정은 null)
+  final String? studentNo;
 
   bool get isAdmin => role == 'ADMIN';
 
@@ -25,6 +29,7 @@ class User {
       email: json['email'] as String,
       name: json['name'] as String,
       role: json['role'] as String? ?? 'STUDENT',
+      studentNo: json['student_no'] as String?,
     );
   }
 }

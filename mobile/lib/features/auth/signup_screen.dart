@@ -9,7 +9,7 @@ import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/error_banner.dart';
 import 'auth_provider.dart';
 
-/// S02 회원가입 (이름·이메일·비밀번호 — 서버 DB 기준)
+/// S02 회원가입 (이름·학번·이메일·비밀번호 — 서버 DB 기준)
 /// 가입에 성공하면 바로 로그인되고, router가 홈으로 이동시킨다.
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -21,6 +21,7 @@ class SignupScreen extends StatefulWidget {
 class _SignupScreenState extends State<SignupScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
+  final _studentNoController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
@@ -32,6 +33,7 @@ class _SignupScreenState extends State<SignupScreen> {
   @override
   void dispose() {
     _nameController.dispose();
+    _studentNoController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmController.dispose();
@@ -52,6 +54,7 @@ class _SignupScreenState extends State<SignupScreen> {
     try {
       await context.read<AuthProvider>().signup(
             name: _nameController.text,
+            studentNo: _studentNoController.text,
             email: _emailController.text,
             password: _passwordController.text,
           );
@@ -89,6 +92,16 @@ class _SignupScreenState extends State<SignupScreen> {
                       hintText: '홍길동',
                       textInputAction: TextInputAction.next,
                       validator: Validators.name,
+                      enabled: !_isLoading,
+                    ),
+                    const SizedBox(height: AppSizes.gapL),
+                    AppTextField(
+                      controller: _studentNoController,
+                      label: '학번',
+                      hintText: '숫자 10자리 (예: 2024040001)',
+                      keyboardType: TextInputType.number,
+                      textInputAction: TextInputAction.next,
+                      validator: Validators.studentNo,
                       enabled: !_isLoading,
                     ),
                     const SizedBox(height: AppSizes.gapL),
