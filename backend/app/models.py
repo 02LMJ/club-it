@@ -33,6 +33,8 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(20), default="STUDENT", server_default="STUDENT")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     password: Mapped[str] = mapped_column(String(255))  # [추가] bcrypt 해시
+    # [추가] 학번: 회원가입 시 필수(API 검사), 관리자·탈퇴 계정은 NULL. UNIQUE 이지만 NULL 끼리는 중복 아님
+    student_no: Mapped[str | None] = mapped_column(String(20), unique=True, nullable=True)
 
 
 class Club(Base):

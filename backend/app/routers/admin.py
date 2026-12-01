@@ -14,7 +14,7 @@ router = APIRouter(prefix="/admin", tags=["관리자"], dependencies=[Depends(re
 @router.get("/users", response_model=list[UserOut])
 def list_users(
     role: UserRole | None = None,
-    q: str | None = Query(default=None, description="이름·이메일 검색"),
+    q: str | None = Query(default=None, description="이름·이메일·학번 검색"),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
@@ -23,7 +23,7 @@ def list_users(
     if role:
         stmt = stmt.where(User.role == role)
     if q:
-        stmt = stmt.where(or_(User.name.like(f"%{q}%"), User.email.like(f"%{q}%")))
+        stmt = stmt.where(or_(User.name.like(f"%{q}%"), User.email.like(f"%{q}%"), User.student_no.like(f"%{q}%")))
     return db.scalars(stmt.order_by(User.user_id).offset(skip).limit(limit)).all()
 
 

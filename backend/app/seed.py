@@ -34,7 +34,7 @@ def main():
         if db.scalar(select(User).limit(1)) is None:
             admin = User(email="admin@cbnu.ac.kr", name="관리자", role="ADMIN", password=hash_password(TEST_PASSWORD))
             officer = User(email="officer1@cbnu.ac.kr", name="김임원", role="OFFICER",
-                           password=hash_password(TEST_PASSWORD))
+                           password=hash_password(TEST_PASSWORD), student_no="2022040001")
             club = Club(club_name="CATS", category="학술", description="컴퓨터공학 기반 학술 동아리", recruit_status=True)
             db.add_all([admin, officer, club])
             db.flush()

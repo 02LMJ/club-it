@@ -92,9 +92,11 @@ def test_production_ok_and_docs_off():
 # ---------- 이메일 도메인 ----------
 def test_signup_domain_restriction(client, world, monkeypatch):
     monkeypatch.setattr(settings, "ALLOWED_EMAIL_DOMAINS", "cbnu.ac.kr")
-    r = client.post("/auth/signup", json={"email": "a@gmail.com", "password": "password1", "name": "외부인"})
+    r = client.post("/auth/signup", json={"email": "a@gmail.com", "password": "password1", "name": "외부인",
+                                           "student_no": "2025040011"})
     assert r.status_code == 400 and "@cbnu.ac.kr" in r.json()["detail"]
-    r = client.post("/auth/signup", json={"email": "a@CBNU.ac.kr", "password": "password1", "name": "학생"})
+    r = client.post("/auth/signup", json={"email": "a@CBNU.ac.kr", "password": "password1", "name": "학생",
+                                           "student_no": "2025040012"})
     assert r.status_code == 201
 
 
@@ -149,7 +151,8 @@ def test_delete_account(client, world, db):
     # 기존 토큰·로그인 모두 불가, 같은 이메일로 재가입 가능
     assert client.get("/auth/me", headers=h).status_code == 401
     assert client.post("/auth/login", json={"email": "member@cbnu.ac.kr", "password": "test1234"}).status_code == 401
-    r = client.post("/auth/signup", json={"email": "member@cbnu.ac.kr", "password": "password1", "name": "다시"})
+    r = client.post("/auth/signup", json={"email": "member@cbnu.ac.kr", "password": "password1", "name": "다시",
+                                           "student_no": "2023040099"})
     assert r.status_code == 201
 
 

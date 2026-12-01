@@ -25,6 +25,7 @@ class UserCreate(BaseModel):
     email: EmailStr = Field(max_length=100)
     password: str = Field(min_length=8, max_length=64)
     name: str = Field(min_length=1, max_length=50)
+    student_no: str = Field(pattern=r"^\d{10}$", description="학번 10자리 숫자")
 
 
 class UserOut(ORM):
@@ -33,6 +34,7 @@ class UserOut(ORM):
     name: str
     role: UserRole
     created_at: datetime
+    student_no: str | None = None  # 관리자·탈퇴 계정은 null
 
 
 class AccountDelete(BaseModel):
@@ -100,6 +102,7 @@ class ApplicationOut(MembershipOut):
     """임원이 보는 신청 목록: 신청자 이름·이메일 포함"""
     user_name: str
     user_email: str
+    user_student_no: str | None = None
 
 
 class MyMembershipOut(MembershipOut):
