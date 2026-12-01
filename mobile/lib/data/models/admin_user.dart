@@ -6,6 +6,7 @@ class AdminUser {
     required this.name,
     required this.role,
     required this.createdAt,
+    this.studentNo,
   });
 
   final int id;
@@ -15,6 +16,9 @@ class AdminUser {
   /// STUDENT / OFFICER(동아리 등록 권한) / ADMIN
   final String role;
   final DateTime createdAt;
+
+  /// 학번 (관리자 계정은 null)
+  final String? studentNo;
 
   /// 화면에 보여줄 권한 이름
   String get roleLabel => roleLabelOf(role);
@@ -31,6 +35,7 @@ class AdminUser {
         name: name,
         role: role ?? this.role,
         createdAt: createdAt,
+        studentNo: studentNo,
       );
 
   factory AdminUser.fromJson(Map<String, dynamic> json) {
@@ -40,6 +45,7 @@ class AdminUser {
       name: json['name'] as String,
       role: json['role'] as String,
       createdAt: DateTime.parse(json['created_at'] as String),
+      studentNo: json['student_no'] as String?,
     );
   }
 }

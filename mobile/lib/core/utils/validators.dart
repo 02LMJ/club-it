@@ -35,6 +35,14 @@ class Validators {
     };
   }
 
+  /// 학번: 숫자 10자리 (서버 규칙과 같음)
+  static String? studentNo(String? value) {
+    final v = value?.trim() ?? '';
+    if (v.isEmpty) return '학번을 입력해주세요.';
+    if (!RegExp(r'^\d{10}$').hasMatch(v)) return '학번은 숫자 10자리로 입력해주세요.';
+    return null;
+  }
+
   static String? name(String? value) {
     final v = value?.trim() ?? '';
     if (v.isEmpty) return '이름을 입력해주세요.';

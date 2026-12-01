@@ -57,6 +57,9 @@ class MyScreen extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(user?.email ?? '',
                           style: AppTextStyles.bodySecondary),
+                      if (user?.studentNo != null)
+                        Text('학번 ${user!.studentNo}',
+                            style: AppTextStyles.bodySecondary),
                     ],
                   ),
                 ),

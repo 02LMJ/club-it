@@ -6,10 +6,12 @@ abstract class AuthRepository {
   /// 로그인 성공 시 access_token 반환
   Future<String> login({required String email, required String password});
 
+  /// 같은 이메일·학번이 이미 있으면 409
   Future<void> signup({
     required String name,
     required String email,
     required String password,
+    required String studentNo,
   });
 
   Future<User> fetchMe();
@@ -42,10 +44,16 @@ class ApiAuthRepository implements AuthRepository {
     required String name,
     required String email,
     required String password,
+    required String studentNo,
   }) async {
     await _api.post(
       '/auth/signup',
-      body: {'name': name, 'email': email, 'password': password},
+      body: {
+        'name': name,
+        'email': email,
+        'password': password,
+        'student_no': studentNo,
+      },
     );
   }
 

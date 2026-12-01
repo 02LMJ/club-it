@@ -246,7 +246,7 @@ class _MemberTile extends StatelessWidget {
                     ],
                   ],
                 ),
-                Text(m.userEmail, style: AppTextStyles.caption),
+                Text(m.contactLine, style: AppTextStyles.caption),
               ],
             ),
           ),

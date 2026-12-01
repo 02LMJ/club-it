@@ -57,11 +57,13 @@ class AuthProvider extends ChangeNotifier {
     required String name,
     required String email,
     required String password,
+    required String studentNo,
   }) async {
     await _repository.signup(
       name: name.trim(),
       email: email.trim(),
       password: password,
+      studentNo: studentNo.trim(),
     );
     await login(email: email, password: password);
   }

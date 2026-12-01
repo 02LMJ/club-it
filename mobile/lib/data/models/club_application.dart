@@ -11,6 +11,7 @@ class ClubApplication {
     required this.joinDate,
     this.approvedAt,
     this.message,
+    this.studentNo,
   });
 
   /// membership_id (승인·거절할 때 사용)
@@ -18,6 +19,13 @@ class ClubApplication {
   final int userId;
   final String userName;
   final String userEmail;
+
+  /// 신청자 학번 (예전 계정이면 null)
+  final String? studentNo;
+
+  /// 목록에 보여줄 한 줄: '학번 · 이메일'
+  String get contactLine =>
+      studentNo == null ? userEmail : '$studentNo · $userEmail';
 
   /// PENDING / APPROVED / REJECTED / CANCELED
   final String status;
@@ -43,6 +51,7 @@ class ClubApplication {
       userId: json['user_id'] as int,
       userName: json['user_name'] as String? ?? '',
       userEmail: json['user_email'] as String? ?? '',
+      studentNo: json['user_student_no'] as String?,
       status: json['status'] as String,
       role: json['member_role'] as String? ?? 'MEMBER',
       joinDate: DateTime.parse(json['join_date'] as String),

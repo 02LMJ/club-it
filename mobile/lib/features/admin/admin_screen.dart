@@ -165,7 +165,7 @@ class _UsersTabState extends State<_UsersTab> {
             textInputAction: TextInputAction.search,
             onSubmitted: (_) => _load(),
             decoration: InputDecoration(
-              hintText: '이름 또는 이메일로 검색',
+              hintText: '이름·이메일·학번으로 검색',
               prefixIcon: const Icon(Icons.search_rounded),
               suffixIcon: IconButton(
                 tooltip: '검색',
@@ -327,7 +327,7 @@ class _UserTile extends StatelessWidget {
                   ],
                 ),
                 Text(
-                  u.email,
+                  u.studentNo == null ? u.email : '${u.studentNo} · ${u.email}',
                   style: AppTextStyles.caption,
                   overflow: TextOverflow.ellipsis,
                 ),

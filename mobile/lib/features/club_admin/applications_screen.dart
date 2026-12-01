@@ -215,7 +215,7 @@ class _ApplicationCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(a.userName, style: AppTextStyles.subtitle),
-                    Text(a.userEmail, style: AppTextStyles.caption),
+                    Text(a.contactLine, style: AppTextStyles.caption),
                   ],
                 ),
               ),
