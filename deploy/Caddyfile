@@ -1,14 +1,20 @@
-# HTTPS 인증서는 Caddy가 자동으로 발급·갱신합니다 (도메인의 A 레코드가 이 서버 IP를 가리켜야 함)
-{$DOMAIN} {
-	encode gzip
+# HTTPS 인증서는 Caddy가 자동으로 발급·갱신합니다 (각 도메인의 A 레코드가 이 서버 IP를 가리켜야 함)
+#   {$DOMAIN}     → API 서버 (예: api.clubit.kr)
+#   {$WEB_DOMAIN} → Flutter 웹 앱 (예: clubit.kr) — deploy/web 폴더의 파일을 그대로 보여줌
 
+(security_headers) {
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
-		X-Frame-Options "DENY"
 		Referrer-Policy "no-referrer"
 		-Server
 	}
+}
+
+{$DOMAIN} {
+	encode gzip
+	import security_headers
+	header X-Frame-Options "DENY"
 
 	# 요청 본문 크기 제한 (글·댓글용, 사진 업로드 생기면 늘리기)
 	request_body {
@@ -16,4 +22,21 @@
 	}
 
 	reverse_proxy api:8001
+}
+
+{$WEB_DOMAIN} {
+	encode gzip
+	import security_headers
+	root * /srv/web
+
+	# 화면 주소(/clubs/3 등)로 바로 들어와도 앱이 열리게: 없는 파일은 index.html 로
+	try_files {path} /index.html
+
+	# index.html 은 항상 새로 받게 (새 버전 배포 즉시 반영), 나머지 파일은 1일 캐시
+	@index path / /index.html
+	header @index Cache-Control "no-cache"
+	@assets not path / /index.html
+	header @assets Cache-Control "public, max-age=86400"
+
+	file_server
 }
