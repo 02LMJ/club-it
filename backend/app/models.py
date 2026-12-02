@@ -35,6 +35,8 @@ class User(Base):
     password: Mapped[str] = mapped_column(String(255))  # [추가] bcrypt 해시
     # [추가] 학번: 회원가입 시 필수(API 검사), 관리자·탈퇴 계정은 NULL. UNIQUE 이지만 NULL 끼리는 중복 아님
     student_no: Mapped[str | None] = mapped_column(String(20), unique=True, nullable=True)
+    # [추가] 관리자가 임시 비밀번호를 발급하면 TRUE → 앱이 로그인 직후 비밀번호 변경 화면으로 보냄
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
 
 class Club(Base):

@@ -42,6 +42,18 @@ class Settings(BaseSettings):
     ALLOWED_EMAIL_DOMAINS: str = ""  # 쉼표로 구분 (예: cbnu.ac.kr). 비워두면 모든 이메일 허용 (개발용)
     LOGIN_MAX_FAILS: int = 5  # 같은 IP+이메일로 이 횟수만큼 틀리면
     LOGIN_LOCK_MINUTES: int = 10  # 이 시간 동안 로그인 시도를 막음
+    ACCOUNT_MAX_FAILS: int = 10  # 계정 단위: IP와 상관없이 한 이메일로 이 횟수만큼 틀리면
+    ACCOUNT_LOCK_MINUTES: int = 30  # 이 시간 동안 그 계정 로그인을 막음
+
+    # --- 메일 발송 (가입 인증 코드, 비밀번호 재설정) ---
+    MAIL_BACKEND: str = "console"  # console: 보내지 않고 서버 로그에 출력(개발용) / smtp: 실제 발송
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587  # 587: STARTTLS, 465: SSL
+    SMTP_USER: str = ""  # 보내는 계정 (Gmail이면 주소)
+    SMTP_PASSWORD: str = ""  # Gmail이면 '앱 비밀번호' 16자리 (계정 비밀번호 아님)
+    MAIL_FROM: str = ""  # 비우면 SMTP_USER
+    MAIL_FROM_NAME: str = "Club-it"
+    MAIL_TIMEOUT: float = 10.0
 
     # --- 운영 모니터링 ---
     DISCORD_WEBHOOK_URL: str = ""  # 비워두면 알림을 보내지 않음
@@ -71,6 +83,8 @@ class Settings(BaseSettings):
             problems.append("DB_PASSWORD가 비어 있습니다.")
         if not self.allowed_domains:
             problems.append("ALLOWED_EMAIL_DOMAINS를 설정하세요 (예: cbnu.ac.kr).")
+        if self.MAIL_BACKEND == "smtp" and not (self.SMTP_USER and self.SMTP_PASSWORD):
+            problems.append("MAIL_BACKEND=smtp 인데 SMTP_USER/SMTP_PASSWORD가 비어 있습니다.")
         if problems:
             raise RuntimeError("운영 모드 설정 오류: " + " / ".join(problems))
 
