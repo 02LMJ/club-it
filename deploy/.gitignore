@@ -2,3 +2,5 @@
 backups/
 .deploy_tags
 .health_state
+web/*
+!web/.gitkeep

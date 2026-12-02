@@ -2,7 +2,8 @@
 
 ```
 [휴대폰 앱] ──HTTPS──▶ [Caddy :443] ──▶ [API :8001] ──▶ [MySQL :3306]
-                         (인증서 자동)      (FastAPI)        (데이터는 Docker 볼륨)
+[브라우저]  ──HTTPS──▶   (인증서 자동)      (FastAPI)        (데이터는 Docker 볼륨)
+  clubit.kr → Caddy가 Flutter 웹 앱 파일을 바로 제공 / api.clubit.kr → API
 ```
 외부에 열리는 포트는 80, 443뿐입니다. API와 MySQL은 서버 안에서만 접근할 수 있습니다.
 
@@ -16,6 +17,7 @@
 | `scripts/backup.sh` / `restore.sh` | DB 백업 / 복구 |
 | `scripts/migrate.sh` | DB 변경 SQL 적용 |
 | `scripts/healthcheck.sh` | 5분마다 상태 확인, 장애·복구 시 디스코드 알림 |
+| `scripts/upload_web.ps1` | (내 PC에서) Flutter 웹 앱 빌드 → 서버에 올리기 |
 
 ---
 
@@ -35,7 +37,13 @@
    - 무료 계정의 서버는 오래 거의 안 쓰면 회수될 수 있음. 업그레이드해도 무료 범위 안에서는 0원
 
 ### 1-2. 도메인
-도메인 업체에서 **A 레코드**를 만들어 서버 Public IP로 연결합니다. (예: `api.clubit.kr → 123.45.67.89`)
+도메인 업체(가비아 등)의 DNS 관리에서 **A 레코드 2개**를 만들어 서버 Public IP로 연결합니다.
+
+| 타입 | 호스트 | 값 | 용도 |
+|---|---|---|---|
+| A | `api` | 서버 Public IP | API 서버 (`api.clubit.kr`) |
+| A | `@` | 서버 Public IP | 웹 앱 (`clubit.kr`) |
+
 반영까지 몇 분~몇 시간 걸릴 수 있습니다. 확인: `nslookup api.clubit.kr`
 
 ### 1-3. 서버 접속과 기본 설정
@@ -90,6 +98,16 @@ git rev-parse --short HEAD > .deploy_tags
 `init_db`에서 권한 오류가 나면 root로 실행: 명령 앞부분을 `exec -e DB_USER=root -e DB_PASSWORD=<MYSQL_ROOT_PASSWORD 값> api ...`로 바꾸세요.
 
 운영 모드라 `/docs`는 꺼져 있습니다. 서버에서 API를 직접 확인할 일이 있으면 `.env.production`에 `ENABLE_DOCS=true`를 잠깐 넣었다가 빼세요.
+
+## 2-1. 웹 앱 올리기 (브라우저·아이폰 사용자용)
+내 PC의 PowerShell에서, 저장소 맨 위(`club-it`) 폴더에서 실행합니다. Flutter가 설치돼 있어야 합니다.
+```powershell
+.\deploy\scripts\upload_web.ps1 -ServerIp <Public IP> -KeyPath C:\경로\ssh-key.key
+```
+- 앱을 `https://api.clubit.kr`에 붙도록 웹용으로 빌드 → 서버의 `deploy/web` 폴더에 올림
+- 끝나면 `https://clubit.kr`로 접속 (휴대폰 브라우저 포함). 서버 재시작은 필요 없음
+- 앱 화면을 고친 뒤 다시 실행하면 새 버전으로 바뀜
+- `.env.production`의 `CORS_ORIGINS`가 `https://clubit.kr`이어야 웹 앱이 API를 부를 수 있음
 
 ## 3. 자동 작업 등록 (백업, 상태 확인)
 
