@@ -35,6 +35,20 @@ class UserOut(ORM):
     role: UserRole
     created_at: datetime
     student_no: str | None = None  # 관리자·탈퇴 계정은 null
+    must_change_password: bool = False  # true면 앱이 로그인 직후 비밀번호 변경 화면으로 이동
+
+
+class PasswordChange(BaseModel):
+    current_password: str  # 임시 비밀번호를 받은 경우 그 임시 비밀번호
+    new_password: str = Field(min_length=8, max_length=64)
+
+
+class TempPasswordOut(BaseModel):
+    temp_password: str  # 이 응답에서 한 번만 보여줌 (서버에는 해시만 저장)
+
+
+class MailTest(BaseModel):
+    to: EmailStr  # 테스트 메일 받을 주소
 
 
 class AccountDelete(BaseModel):

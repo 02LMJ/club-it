@@ -3,6 +3,9 @@
 - 가입 이메일 도메인 제한: .env ALLOWED_EMAIL_DOMAINS (예: cbnu.ac.kr). 비워두면 제한 없음(개발용)
 - 로그인 시도 제한: 같은 IP + 이메일로 LOGIN_MAX_FAILS번 틀리면 LOGIN_LOCK_MINUTES분 동안 429
   (서버 메모리에 기록 → 서버 재시작 시 초기화, 서버 프로세스 1개 기준)
+- 비밀번호 변경: PATCH /auth/me/password (현재 비밀번호 확인). 잊어버린 경우는 관리자가 임시 비밀번호 발급
+  (POST /admin/users/{id}/temp-password) → 다음 로그인 때 must_change_password=true → 앱이 변경 화면으로 보냄
+  ※ 메일로 재설정 코드를 보내는 방식은 가입 메일 인증과 함께 추가 예정
 - 회원 탈퇴: 개인정보(이름·이메일·비밀번호·신청서 내용·즐겨찾기·알림)는 지우고,
   작성한 게시물·댓글은 "(탈퇴한 사용자)"로 남김 (다른 사람 댓글이 달린 글이 통째로 사라지지 않게)
 """
@@ -19,7 +22,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import get_db
 from app.models import AiRequestLog, Club, Favorite, Membership, Notification, User
-from app.schemas import AccountDelete, LoginRequest, Token, UserCreate, UserOut
+from app.schemas import AccountDelete, LoginRequest, PasswordChange, Token, UserCreate, UserOut
 from app.security import DELETED_EMAIL_SUFFIX, create_access_token, get_current_user, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["회원"])
@@ -33,8 +36,7 @@ class LoginLimiter:
         self._fails: dict[str, list[float]] = defaultdict(list)
         self._lock = threading.Lock()
 
-    def _recent(self, key: str, now: float) -> list[float]:
-        window = settings.LOGIN_LOCK_MINUTES * 60
+    def _recent(self, key: str, now: float, window: float) -> list[float]:
         fails = [t for t in self._fails.get(key, []) if now - t < window]
         if fails:
             self._fails[key] = fails
@@ -42,14 +44,16 @@ class LoginLimiter:
             self._fails.pop(key, None)
         return fails
 
-    def retry_after(self, key: str) -> int:
-        """막혀 있으면 남은 초, 아니면 0"""
+    def retry_after(self, key: str, max_fails: int | None = None, minutes: int | None = None) -> int:
+        """최근 minutes분 동안 max_fails번 이상 틀렸으면 남은 초, 아니면 0 (기본값: LOGIN_* 설정)"""
+        max_fails = settings.LOGIN_MAX_FAILS if max_fails is None else max_fails
+        window = (settings.LOGIN_LOCK_MINUTES if minutes is None else minutes) * 60
         now = time.monotonic()
         with self._lock:
-            fails = self._recent(key, now)
-            if len(fails) < settings.LOGIN_MAX_FAILS:
+            fails = self._recent(key, now, window)
+            if len(fails) < max_fails:
                 return 0
-            return int(settings.LOGIN_LOCK_MINUTES * 60 - (now - fails[0])) + 1
+            return int(window - (now - fails[-max_fails])) + 1
 
     def fail(self, key: str) -> None:
         with self._lock:
@@ -91,11 +95,25 @@ def signup(data: UserCreate, db: Session = Depends(get_db)):
     return user
 
 
+def _login_wait(ip_key: str, account_key: str) -> int:
+    """IP+이메일 단위(짧게)와 계정 단위(길게) 중 더 오래 막힌 쪽의 남은 초"""
+    return max(
+        login_limiter.retry_after(ip_key),
+        login_limiter.retry_after(account_key, settings.ACCOUNT_MAX_FAILS, settings.ACCOUNT_LOCK_MINUTES),
+    )
+
+
 @router.post("/login", response_model=Token)
 def login(data: LoginRequest, request: Request, db: Session = Depends(get_db)):
+    """로그인 시도 제한 두 겹
+    - IP+이메일: LOGIN_MAX_FAILS번 틀리면 LOGIN_LOCK_MINUTES분 (한 사람이 계속 틀리는 경우)
+    - 계정(이메일) 단위: IP와 상관없이 ACCOUNT_MAX_FAILS번 틀리면 ACCOUNT_LOCK_MINUTES분
+      (여러 IP를 바꿔 가며 한 계정의 비밀번호를 맞히려는 경우)
+    없는 이메일도 똑같이 세서, 응답만으로 가입 여부를 알 수 없게 함"""
     email = data.email.lower()
     key = f"{_client_ip(request)}|{email}"
-    wait = login_limiter.retry_after(key)
+    account_key = f"acct|{email}"
+    wait = _login_wait(key, account_key)
     if wait:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
                             f"로그인 시도가 너무 많습니다. {wait // 60 + 1}분 뒤에 다시 시도해 주세요.",
@@ -103,8 +121,10 @@ def login(data: LoginRequest, request: Request, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.email == email))
     if user is None or not verify_password(data.password, user.password):
         login_limiter.fail(key)
+        login_limiter.fail(account_key)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다.")
     login_limiter.reset(key)
+    login_limiter.reset(account_key)
     request.state.user_id = user.user_id
     return Token(access_token=create_access_token(user.user_id))
 
@@ -112,6 +132,28 @@ def login(data: LoginRequest, request: Request, db: Session = Depends(get_db)):
 @router.get("/me", response_model=UserOut)
 def me(user: User = Depends(get_current_user)):
     return user
+
+
+@router.patch("/me/password", status_code=status.HTTP_204_NO_CONTENT)
+def change_password(data: PasswordChange, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """비밀번호 변경 (로그인 상태, 현재 비밀번호 확인). 관리자가 발급한 임시 비밀번호도 이걸로 바꿈.
+    현재 비밀번호를 여러 번 틀리면 로그인과 같은 방식으로 잠김(429)."""
+    key = f"pw-change|{user.user_id}"
+    wait = login_limiter.retry_after(key)
+    if wait:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
+                            f"비밀번호를 여러 번 틀렸습니다. {wait // 60 + 1}분 뒤에 다시 시도해 주세요.",
+                            headers={"Retry-After": str(wait)})
+    if not verify_password(data.current_password, user.password):
+        login_limiter.fail(key)
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "현재 비밀번호가 올바르지 않습니다.")
+    if data.new_password == data.current_password:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "새 비밀번호가 현재 비밀번호와 같습니다.")
+    login_limiter.reset(key)
+    user.password = hash_password(data.new_password)
+    user.must_change_password = False
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)

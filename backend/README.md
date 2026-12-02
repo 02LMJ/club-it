@@ -103,6 +103,7 @@ uvicorn app.main:app --reload --port 8001
 | POST | `/auth/signup` | 누구나 | 회원가입 `{email, password(8자+), name}` |
 | POST | `/auth/login` | 누구나 | 로그인 → `access_token` |
 | GET | `/auth/me` | 로그인 | 내 정보 |
+| PATCH | `/auth/me/password` | 로그인 | 비밀번호 변경 `{current_password, new_password}` → 204. 현재 비밀번호 틀림 401, 같은 비밀번호 400, 여러 번 틀리면 429 |
 | DELETE | `/auth/me` | 로그인 | 회원 탈퇴 `{password}` → 204. 마지막 임원인 동아리가 있으면 409, 비밀번호 틀리면 401 |
 | GET | `/health` | 누구나 | 서버·DB 상태 (DB 안 되면 503) |
 | GET | `/clubs?q=&category=&recruiting=&skip=&limit=` | 누구나 | 동아리 목록 |
@@ -140,6 +141,8 @@ uvicorn app.main:app --reload --port 8001
 | POST | `/ai/assist` | 동아리 임원·관리자 | LLM 작성 보조 (아래 참고). 꺼짐 503, 권한 없음 403, 하루 제한 초과 429 |
 | GET | `/admin/users?role=&q=` | 관리자 | 사용자 목록 |
 | PATCH | `/admin/users/{user_id}/role` | 관리자 | `{role: OFFICER}` 지정 / `{role: STUDENT}` 회수 |
+| POST | `/admin/users/{user_id}/temp-password` | 관리자 | 임시 비밀번호 발급 → `{temp_password}` (한 번만 보여줌), 다음 로그인 때 `must_change_password: true` |
+| POST | `/admin/mail-test` | 관리자 | `{to}`로 테스트 메일 1통 → SMTP 설정·스팸 여부 확인용 |
 | GET | `/admin/officers` | 관리자 | OFFICER 사용자 + 임원으로 소속된 동아리 |
 
 ### LLM 작성 보조 `POST /ai/assist`
@@ -219,7 +222,8 @@ backend/
 | `address already in use` | 이미 켜진 서버를 `Ctrl+C`로 종료 |
 | `/ai/assist` 502 | `.env`의 LLM 설정(키·모델명) 확인 |
 | `/ai/assist` 503 | `.env`의 `AI_ENABLED=false` |
-| 로그인 429 | 비밀번호를 여러 번 틀려 잠김 → `LOGIN_LOCK_MINUTES`분 뒤 재시도 (서버 재시작하면 풀림) |
+| 메일이 안 옴 (`MAIL_BACKEND=smtp`) | 서버 로그의 `mail_failed` 확인. Gmail이면 2단계 인증 + 앱 비밀번호인지, 받은 편지함의 스팸함 확인 |
+| 로그인 429 | 비밀번호를 여러 번 틀려 잠김 (IP+이메일 5회/10분, 또는 계정 단위 10회/30분) → `LOGIN_LOCK_MINUTES`분 뒤 재시도 (서버 재시작하면 풀림) |
 | 회원가입 400 "학교 이메일로만" | `.env`의 `ALLOWED_EMAIL_DOMAINS` 확인 (로컬은 비워두면 제한 없음) |
 | `운영 모드 설정 오류` | `APP_ENV=production`인데 `JWT_SECRET`이 약하거나 필수 값이 빠짐 → 메시지대로 `.env` 수정 |
 | 500 + `request_id` | 서버 로그에서 그 `request_id`로 검색하면 원인(traceback)이 있음 |
@@ -231,3 +235,25 @@ backend/
 - [x] 통합 테스트 시나리오: ../docs/test-scenarios.md
 - [ ] 학교 메일 인증 코드 (지금은 도메인만 확인, 실제 메일 소유 확인은 아직)
 - [ ] 개인정보처리방침 페이지
+
+
+## 메일 발송 설정 (가입 인증·비밀번호 재설정용)
+다른 기능에서는 `app/mailer.py`의 `send_code_mail(email, "signup" | "reset", code)`를 부르면 됩니다. 실패하면 `MailError`.
+
+**로컬 개발**: `.env`의 `MAIL_BACKEND=console` (기본값) → 메일을 보내지 않고, 서버 터미널에 메일 내용(코드 포함)이 찍힙니다.
+
+**실제 발송 (Gmail 기준, 무료)**
+1. 팀 공용 Gmail 계정 하나 만들기 (예: clubit.noreply@gmail.com)
+2. Google 계정 → 보안 → **2단계 인증** 켜기
+3. Google 계정 → 보안 → **앱 비밀번호** → 이름 `clubit` → 16자리 비밀번호 복사
+4. `.env`:
+   ```
+   MAIL_BACKEND=smtp
+   SMTP_HOST=smtp.gmail.com
+   SMTP_PORT=587
+   SMTP_USER=clubit.noreply@gmail.com
+   SMTP_PASSWORD=앱비밀번호16자리(띄어쓰기 없이)
+   ```
+5. 서버 재시작 → `/docs`에서 관리자로 `POST /admin/mail-test` `{"to": "내학번@cbnu.ac.kr"}` → 학교 메일함(스팸함 포함) 확인
+- Gmail 무료 계정은 하루 발송량 제한이 있어 베타 규모(수십~수백 명)에는 충분하지만, 정식 공개 후 사용자가 많아지면 메일 발송 서비스로 바꾸는 걸 검토하세요.
+- 앱 비밀번호는 `.env`에만. 유출되면 Google 계정 → 앱 비밀번호에서 삭제 후 새로 발급.

@@ -1,12 +1,16 @@
-"""시스템관리자: 사용자 목록 / OFFICER(동아리 등록 권한) 지정·회수 / 임원 목록 (FR11)."""
+"""시스템관리자: 사용자 목록 / OFFICER(동아리 등록 권한) 지정·회수 / 임원 목록 (FR11) / 임시 비밀번호 발급."""
+import secrets
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
+from app.mailer import MailError, send_mail
 from app.models import Club, Membership, User
-from app.schemas import OfficerClub, OfficerOut, RoleUpdate, UserOut, UserRole
-from app.security import DELETED_EMAIL_SUFFIX, require_admin
+from app.schemas import MailTest, OfficerClub, OfficerOut, RoleUpdate, TempPasswordOut, UserOut, UserRole
+from app.security import DELETED_EMAIL_SUFFIX, hash_password, require_admin
 
 router = APIRouter(prefix="/admin", tags=["관리자"], dependencies=[Depends(require_admin)])
 
@@ -62,3 +66,32 @@ def list_officers(db: Session = Depends(get_db)):
         result.append(OfficerOut(user_id=u.user_id, name=u.name, email=u.email,
                                  clubs=[OfficerClub(club_id=c.club_id, club_name=c.club_name) for c in clubs]))
     return result
+
+
+# 헷갈리기 쉬운 글자(0/O, 1/l/I) 제외
+_TEMP_CHARS = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+@router.post("/users/{user_id}/temp-password", response_model=TempPasswordOut)
+def issue_temp_password(user_id: int, db: Session = Depends(get_db)):
+    """비밀번호를 잊은 사용자에게 임시 비밀번호 발급 (본인 확인은 관리자가 직접).
+    응답에서 한 번만 보여주고, 사용자는 다음 로그인 때 반드시 새 비밀번호로 바꿔야 함."""
+    user = db.get(User, user_id)
+    if user is None or user.email.endswith(DELETED_EMAIL_SUFFIX):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "사용자를 찾을 수 없습니다.")
+    if user.role == "ADMIN":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "관리자 계정은 임시 비밀번호를 발급할 수 없습니다.")
+    temp = "".join(secrets.choice(_TEMP_CHARS) for _ in range(10))
+    user.password = hash_password(temp)
+    user.must_change_password = True
+    db.commit()
+    return TempPasswordOut(temp_password=temp)
+@router.post("/mail-test")
+def mail_test(data: MailTest):
+    """메일 발송 설정 확인용: 관리자가 입력한 주소로 테스트 메일 1통 (서버 배포 후 SMTP 확인, 학교 메일 스팸 여부 확인)"""
+    try:
+        send_mail(data.to, "[Club-it] 메일 발송 테스트",
+                  "Club-it 서버의 메일 발송 설정이 정상입니다.\n이 메일이 스팸함에 있었다면 '스팸 아님'으로 표시해 주세요.")
+    except MailError:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "메일 발송에 실패했습니다. 서버 로그와 SMTP 설정을 확인하세요.")
+    return {"sent": True, "backend": settings.MAIL_BACKEND}

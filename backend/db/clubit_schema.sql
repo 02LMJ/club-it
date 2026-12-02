@@ -20,6 +20,7 @@ CREATE TABLE user (
     created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     password    VARCHAR(255) NOT NULL,                       -- [추가] 비밀번호 해시(BCrypt) 저장 (요구사항: 해시 저장)
     student_no  VARCHAR(20)  NULL,                           -- [추가] 학번 (회원가입 시 필수, 관리자·탈퇴 계정은 NULL)
+    must_change_password BOOLEAN NOT NULL DEFAULT FALSE,     -- [추가] 관리자가 임시 비밀번호 발급 시 TRUE → 다음 로그인 때 변경 요구
     PRIMARY KEY (user_id),
     UNIQUE KEY uq_user_email (email),                        -- FR01-02 이메일 중복 가입 불가
     UNIQUE KEY uq_user_student_no (student_no),              -- [추가] 같은 학번 중복 가입 불가 (NULL 끼리는 중복 아님)
