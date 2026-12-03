@@ -116,6 +116,30 @@ class Notification(Base):
     )
 
 
+class ClubRequest(Base):
+    """[추가] 동아리 등록 신청: NEW_CLUB(새 동아리 등록) / TAKEOVER(기존 동아리 회장 인수).
+    관리자가 승인하면 NEW_CLUB 은 동아리가 바로 만들어지고 신청자가 회장, TAKEOVER 는 신청자가 회장이 됨."""
+
+    __tablename__ = "club_request"
+    __table_args__ = (Index("idx_club_request_status", "status", "created_at"),
+                      Index("idx_club_request_user", "user_id"))
+
+    request_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("user.user_id", ondelete="CASCADE"))
+    request_type: Mapped[str] = mapped_column(String(20))
+    club_id: Mapped[int | None] = mapped_column(ForeignKey("club.club_id", ondelete="SET NULL"), nullable=True)
+    club_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    category: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    position: Mapped[str] = mapped_column(String(30))
+    message: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="PENDING", server_default="PENDING")
+    reject_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    processed_by: Mapped[int | None] = mapped_column(ForeignKey("user.user_id", ondelete="SET NULL"), nullable=True)
+
+
 class AiRequestLog(Base):
     """[추가] AI 작성보조 호출 기록: 하루 호출 제한 + 베타 사용량 집계용 (본문은 저장하지 않음)"""
 

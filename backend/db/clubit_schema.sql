@@ -132,6 +132,36 @@ CREATE TABLE ai_request_log (
     CONSTRAINT fk_ai_log_club FOREIGN KEY (club_id) REFERENCES club(club_id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
+-- 9. CLUB_REQUEST [추가] ----------------------------------------
+-- 동아리 등록 신청: 새 동아리 등록(NEW_CLUB) / 기존 동아리 회장 인수(TAKEOVER)
+-- 관리자가 동아리 명단과 학번·이름을 대조해 승인하면
+--   NEW_CLUB  → 동아리가 바로 만들어지고 신청자가 회장
+--   TAKEOVER  → 신청자가 그 동아리 회장 (기존 회장은 부원)
+CREATE TABLE club_request (
+    request_id     INT           NOT NULL AUTO_INCREMENT,
+    user_id        INT           NOT NULL,                     -- 신청자
+    request_type   VARCHAR(20)   NOT NULL,                     -- NEW_CLUB / TAKEOVER
+    club_id        INT           NULL,                         -- TAKEOVER: 대상 동아리, NEW_CLUB: 승인 후 만들어진 동아리
+    club_name      VARCHAR(100)  NULL,                         -- NEW_CLUB: 등록할 동아리 이름
+    category       VARCHAR(50)   NULL,                         -- NEW_CLUB: 분야
+    description    TEXT          NULL,                         -- NEW_CLUB: 소개
+    position       VARCHAR(30)   NOT NULL,                     -- 신청자 직책 (예: 회장)
+    message        VARCHAR(1000) NULL,                         -- 확인용 내용 (지도교수, 설립 정보 등)
+    status         VARCHAR(20)   NOT NULL DEFAULT 'PENDING',   -- PENDING / APPROVED / REJECTED / CANCELED
+    reject_reason  VARCHAR(500)  NULL,
+    created_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    processed_at   DATETIME      NULL,
+    processed_by   INT           NULL,                         -- 처리한 관리자
+    PRIMARY KEY (request_id),
+    KEY idx_club_request_status (status, created_at),
+    KEY idx_club_request_user (user_id),
+    CONSTRAINT fk_club_request_user  FOREIGN KEY (user_id)      REFERENCES user(user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_club_request_club  FOREIGN KEY (club_id)      REFERENCES club(club_id) ON DELETE SET NULL,
+    CONSTRAINT fk_club_request_admin FOREIGN KEY (processed_by) REFERENCES user(user_id) ON DELETE SET NULL,
+    CONSTRAINT ck_club_request_type   CHECK (request_type IN ('NEW_CLUB', 'TAKEOVER')),
+    CONSTRAINT ck_club_request_status CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'CANCELED'))
+) ENGINE=InnoDB;
+
 -- ===================== 더미 데이터 =====================
 -- password 는 자리표시 문자열입니다. 이 계정들로는 로그인되지 않으니,
 -- 로그인 테스트는 회원가입 API 로 계정을 새로 만들어서 하세요.

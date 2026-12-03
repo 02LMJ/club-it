@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
-from app.models import AiRequestLog, Club, Favorite, Membership, Notification, User
+from app.models import AiRequestLog, Club, ClubRequest, Favorite, Membership, Notification, User
 from app.schemas import AccountDelete, LoginRequest, PasswordChange, Token, UserCreate, UserOut
 from app.security import DELETED_EMAIL_SUFFIX, create_access_token, get_current_user, hash_password, verify_password
 
@@ -202,6 +202,8 @@ def delete_me(data: AccountDelete, db: Session = Depends(get_db), user: User = D
     db.execute(update(Membership).where(Membership.user_id == uid, Membership.status == "PENDING")
                .values(status="CANCELED", message=None))
     db.execute(update(Membership).where(Membership.user_id == uid).values(message=None))
+    db.execute(update(ClubRequest).where(ClubRequest.user_id == uid, ClubRequest.status == "PENDING")
+               .values(status="CANCELED"))  # 대기 중인 동아리 등록 신청 취소
     db.execute(delete(Favorite).where(Favorite.user_id == uid))
     db.execute(delete(Notification).where(Notification.user_id == uid))
     db.execute(delete(AiRequestLog).where(AiRequestLog.user_id == uid))
