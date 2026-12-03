@@ -5,7 +5,7 @@ source "$(dirname "$0")/_common.sh"
 
 mkdir -p backups
 chmod 700 backups
-FILE="backups/clubit_$(date +%F_%H%M).sql.gz"
+FILE="backups/clubit_$(date +%F_%H%M%S).sql.gz"
 if ! $C exec -T db sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --triggers --databases clubit' | gzip > "$FILE"; then
   rm -f "$FILE"
   alert "DB 백업 실패"
