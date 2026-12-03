@@ -92,7 +92,7 @@ def test_new_link_after_expiry(client, world, db):
     db.get(Club, world["club"]).invite_expires_at = datetime.now() - timedelta(minutes=1)
     db.commit()
     new = _issue(client, world).json()
-    assert new["code"] != old and new["expires_at"]
+    assert new["code"] != old and new["expires_at"] is None
 
 
 def test_guessing_is_limited(client, world):
