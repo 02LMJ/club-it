@@ -51,6 +51,9 @@ class Club(Base):
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # [추가]
     # [추가] 회장(user_id): 등록한 사람이 처음 회장. 회장만 임원 지정·해제, 위임 전에는 탈퇴 불가
     president_id: Mapped[int | None] = mapped_column(ForeignKey("user.user_id", ondelete="SET NULL"), nullable=True)
+    # [추가] 초대 링크 코드: 임원이 발급, 링크로 들어오면 모집 중이 아니어도 가입 신청 가능(승인은 임원). 동아리당 하나, 끄기 전까지 유지
+    invite_code: Mapped[str | None] = mapped_column(String(16), unique=True, nullable=True)
+    invite_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class Membership(Base):
