@@ -3,7 +3,7 @@
 권한
 - 게시물 조회·댓글 조회: 누구나 (부원 전용 글은 그 동아리 부원과 관리자만)
 - 게시물 작성: 해당 동아리 임원 (모집글·공지·홍보글, 전체 공개/부원 전용 선택)
-- 게시물 수정: 작성자 / 삭제: 작성자, 동아리 임원, 관리자
+- 게시물 수정: 작성자이면서 현재 그 동아리 임원 / 삭제: 작성자, 동아리 임원, 관리자
 - 댓글 작성: 로그인 사용자 (부원 전용 글은 부원만) / 수정: 작성자 / 삭제: 작성자, 동아리 임원, 관리자
 
 부원 전용(MEMBERS) 글
@@ -152,6 +152,10 @@ def update_post(post_id: int, data: PostUpdate, db: Session = Depends(get_db), u
     post = _get_post_or_404(db, post_id)
     if post.user_id != user.user_id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "작성자만 수정할 수 있습니다.")
+    # 동아리를 나갔거나 부원으로 바뀐 전 임원은 예전 글을 수정할 수 없음
+    # (부원 전용 글을 전체 공개로 바꿔 내용을 유출하는 것 방지). 본인 글 삭제는 그대로 가능.
+    if not is_officer(db, user, post.club_id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "현재 이 동아리의 임원만 게시물을 수정할 수 있습니다.")
     for k, v in data.model_dump(exclude_unset=True, exclude_none=True).items():
         setattr(post, k, v)
     db.commit()
