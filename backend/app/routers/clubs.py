@@ -43,6 +43,7 @@ def _enrich(db: Session, clubs: list[Club], user: User | None) -> list[ClubOut]:
             "is_favorite": c.club_id in favs,
             "my_status": m.status if m else None,
             "my_role": m.member_role if m and m.status == "APPROVED" else None,
+            "is_president": user is not None and c.president_id == user.user_id,
         }))
     return out
 
@@ -80,7 +81,7 @@ def create_club(data: ClubCreate, db: Session = Depends(get_db), user: User = De
         raise HTTPException(status.HTTP_403_FORBIDDEN, "동아리 등록 권한(OFFICER)이 있는 사용자만 가능합니다.")
     if db.scalar(select(Club).where(Club.club_name == data.club_name)):
         raise HTTPException(status.HTTP_409_CONFLICT, "같은 이름의 동아리가 이미 있습니다.")
-    club = Club(**data.model_dump())
+    club = Club(**data.model_dump(), president_id=user.user_id)  # 등록한 사람이 회장
     db.add(club)
     db.flush()  # club_id 받기
     db.add(Membership(user_id=user.user_id, club_id=club.club_id, member_role="OFFICER", status="APPROVED",

@@ -147,20 +147,26 @@ sequenceDiagram
 | 기능 | API | 누가 |
 |---|---|---|
 | 신청 관리 | `GET /clubs/{club_id}/applications` → `PATCH .../applications/{membership_id}` `{status, reject_reason}` | 동아리 임원 |
-| 부원 목록 | `GET /clubs/{club_id}/members` (임원 먼저, `approved_at` = 가입일로 표시) | 동아리 임원 |
+| 부원 목록 | `GET /clubs/{club_id}/members` (회장 → 임원 → 부원 순, `is_president`로 회장 표시, `approved_at` = 가입일) | 동아리 임원 |
 | 부원 내보내기 | `POST /clubs/{club_id}/members/{membership_id}/remove` `{reason}`(선택) | 동아리 임원 |
-| 부원↔임원 변경 | `PATCH /clubs/{club_id}/members/{membership_id}/role` `{member_role}` | 동아리 임원 (관리자도 가능) |
+| 부원↔임원 변경 | `PATCH /clubs/{club_id}/members/{membership_id}/role` `{member_role}` | **회장만** (관리자도 가능). 회장 본인 역할은 변경 불가 |
+| 회장 위임 | `POST /clubs/{club_id}/president` `{membership_id}` → 새 회장 정보 | **회장만** (관리자도 가능). 새 회장은 임원, 기존 회장은 부원이 됨 |
 | 글쓰기 | `POST /clubs/{club_id}/posts` `{post_type, visibility, title, content}` | 동아리 임원 |
 | 글쓰기 AI 보조 | 화면 진입 시 `GET /ai/status` → `enabled && allowed`면 버튼 표시. `POST /ai/assist` `{task, post_type, club_id, text}` → 제목 추천은 `suggestions`(5개), 나머지는 `result`, `remaining_today` | 동아리 임원 |
 | 동아리 등록 | `POST /clubs` | `role`이 OFFICER·ADMIN |
 | 동아리 정보·모집 여부 수정 | `PATCH /clubs/{club_id}` | 동아리 임원 |
 | 동아리 삭제 | `DELETE /clubs/{club_id}` | **관리자만** |
 
+**회장 (2026-12-03 추가)**: 동아리 응답의 `president_id`(회장 user_id), `is_president`(내가 회장인지).
+- 부원 목록의 임원 지정·해제 버튼, "회장 위임" 버튼은 `is_president`일 때만 표시
+- 회장이 동아리 탈퇴를 누르면 409 → "먼저 회장을 위임해 주세요" 안내
+
 임원 기능에서 서버가 돌려주는 실패 응답 (메시지를 그대로 보여주면 됨)
 | 코드 | 상황 |
 |---|---|
 | 400 | 이미 처리된 신청 승인·거절, 본인 내보내기, 가입 안 된 사람 처리 |
-| 409 | 마지막 임원 탈퇴·강등, 임원을 바로 내보내기(먼저 부원으로 변경) |
+| 403 | 회장이 아닌 임원이 임원 지정·해제·회장 위임 시도 |
+| 409 | 회장 탈퇴·강등(먼저 회장 위임), 임원을 바로 내보내기(먼저 부원으로 변경) |
 | 429 | AI 하루 사용 횟수 초과 |
 | 503 | AI 기능 꺼짐 |
 | OFFICER 지정·회수, 임원 목록 | `/admin/users`, `/admin/users/{id}/role`, `/admin/officers` | 관리자 |
@@ -183,7 +189,7 @@ sequenceDiagram
 | 로그인 화면 "비밀번호를 잊으셨나요?" | (API 없음) | "관리자에게 문의해 주세요" 안내와 연락처 (메일 재설정은 정식 공개 전 추가 예정) |
 
 ### 회원 탈퇴 (마이페이지 → 설정)
-`DELETE /auth/me` `{password}` → 204면 토큰 지우고 첫 화면으로. 401: 비밀번호 틀림, 409: 마지막 임원인 동아리가 있음 (메시지 그대로 표시).
+`DELETE /auth/me` `{password}` → 204면 토큰 지우고 첫 화면으로. 401: 비밀번호 틀림, 409: 회장인 동아리가 있음(먼저 위임) (메시지 그대로 표시).
 앱스토어 심사에 **필수**인 기능입니다.
 
 ---

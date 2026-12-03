@@ -36,8 +36,10 @@ CREATE TABLE club (
     category        VARCHAR(50)  NULL,                       -- [추가] 이수신청서: 동아리 카테고리
     recruit_status  BOOLEAN      NOT NULL DEFAULT FALSE,     -- [추가] 이수신청서: 모집 여부
     is_deleted      BOOLEAN      NOT NULL DEFAULT FALSE,     -- [추가] 클래스 문서 Club.delete(): "삭제 상태로 변경"
+    president_id    INT          NULL,                       -- [추가] 회장(user_id). 등록한 사람이 처음 회장, 위임으로 변경
     PRIMARY KEY (club_id),
-    UNIQUE KEY uq_club_name (club_name)                      -- [추가] 같은 이름 동아리 중복 방지
+    UNIQUE KEY uq_club_name (club_name),                     -- [추가] 같은 이름 동아리 중복 방지
+    CONSTRAINT fk_club_president FOREIGN KEY (president_id) REFERENCES user (user_id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- 3. MEMBERSHIP ------------------------------------------------
@@ -158,6 +160,10 @@ INSERT INTO membership (user_id, club_id, member_role, status, message, reject_r
 (5, 1, 'MEMBER',  'APPROVED', '스터디에 참여하고 싶습니다.',   NULL, NOW()),
 (6, 1, 'MEMBER',  'REJECTED', '관심이 있어 지원합니다.',       '이번 학기 모집 정원 마감', NULL),
 (4, 3, 'MEMBER',  'PENDING',  '봉사 활동에 관심이 많습니다.',  NULL, NULL);
+
+-- 회장: 동아리를 등록한 임원
+UPDATE club SET president_id = 2 WHERE club_id IN (1, 2);
+UPDATE club SET president_id = 3 WHERE club_id IN (3, 4);
 
 INSERT INTO post (user_id, club_id, title, content, post_type, visibility) VALUES
 (2, 1, 'CATS 신입 부원 모집', '컴퓨터공학 관심 있는 누구나 지원 가능합니다.', 'RECRUIT', 'PUBLIC'),

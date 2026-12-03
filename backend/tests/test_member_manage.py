@@ -130,11 +130,12 @@ def test_last_officer_cannot_leave(client, world):
     assert r.status_code == 409
 
 
-def test_officer_can_leave_when_another_officer_exists(client, world, db):
+def test_appointed_officer_can_leave(client, world, db):
+    """회장이 아닌 임원은 자유롭게 탈퇴 가능 (회장 탈퇴 규칙은 test_president.py)"""
     mid = _mid(db, world, "member")
     assert client.patch(f"/clubs/{world['club']}/members/{mid}/role", headers=auth(world["officer"]),
                         json={"member_role": "OFFICER"}).status_code == 200
-    r = client.post(f"/clubs/{world['club']}/leave", headers=auth(world["officer"]))
+    r = client.post(f"/clubs/{world['club']}/leave", headers=auth(world["member"]))
     assert r.status_code == 200 and r.json()["status"] == "LEFT" and r.json()["member_role"] == "MEMBER"
 
 

@@ -93,6 +93,8 @@ class ClubOut(ORM):
     is_favorite: bool = False
     my_status: MemberStatus | None = None  # 내 가입 상태: 상세 화면 하단 버튼 결정용
     my_role: MemberRole | None = None  # OFFICER면 임원 메뉴(신청 관리, 글쓰기) 표시
+    president_id: int | None = None  # 회장 user_id
+    is_president: bool = False  # 로그인한 내가 회장이면 true (임원 지정·회장 위임 버튼 표시)
 
 
 # ---------- 가입신청 / 멤버 ----------
@@ -117,6 +119,7 @@ class ApplicationOut(MembershipOut):
     user_name: str
     user_email: str
     user_student_no: str | None = None
+    is_president: bool = False  # 부원 목록에서 회장 표시
 
 
 class MyMembershipOut(MembershipOut):
@@ -131,6 +134,10 @@ class MembershipDecision(BaseModel):
 
 class MemberRoleUpdate(BaseModel):
     member_role: MemberRole  # MEMBER(부원) / OFFICER(임원)
+
+
+class PresidentTransfer(BaseModel):
+    membership_id: int  # 새 회장이 될 부원의 membership_id (그 동아리에 가입된 사람)
 
 
 class MemberRemove(BaseModel):

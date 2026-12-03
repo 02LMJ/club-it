@@ -159,11 +159,19 @@ def change_password(data: PasswordChange, db: Session = Depends(get_db), user: U
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
 def delete_me(data: AccountDelete, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """회원 탈퇴 (앱스토어 필수 기능). 비밀번호로 본인 확인.
-    마지막 남은 임원인 동아리가 있으면 409 (다른 부원을 임원으로 지정한 뒤 탈퇴)."""
+    회장인 동아리가 있으면 409 (회장 위임 후 탈퇴).
+    회장이 없는 예전 동아리에서 마지막 남은 임원이어도 409 (다른 부원을 임원으로 지정한 뒤 탈퇴)."""
     if not verify_password(data.password, user.password):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "비밀번호가 올바르지 않습니다.")
     if user.role == "ADMIN":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "관리자 계정은 탈퇴할 수 없습니다.")
+
+    president_of = db.scalars(
+        select(Club.club_name).where(Club.president_id == user.user_id, Club.is_deleted.is_(False))
+    ).all()
+    if president_of:
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            f"회장인 동아리가 있습니다: {', '.join(president_of)}. 다른 부원에게 회장을 위임한 뒤 탈퇴해 주세요.")
 
     my_officer_clubs = db.execute(
         select(Club.club_id, Club.club_name)

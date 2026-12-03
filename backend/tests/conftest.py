@@ -53,7 +53,7 @@ def client(db):
 
 @pytest.fixture()
 def world(db):
-    """관리자 1, 임원 1(CATS), 부원 1(CATS), 학생 2, 동아리 CATS(모집 중)"""
+    """관리자 1, 임원 1(CATS 회장), 부원 1(CATS), 학생 2, 동아리 CATS(모집 중)"""
     def user(email, name, role="STUDENT"):
         u = User(email=email, name=name, role=role, password=hash_password("test1234"))
         db.add(u)
@@ -65,7 +65,8 @@ def world(db):
     member = user("member@cbnu.ac.kr", "박부원")
     s1 = user("s1@cbnu.ac.kr", "학생1")
     s2 = user("s2@cbnu.ac.kr", "학생2")
-    club = Club(club_name="CATS", category="학술", description="학술 동아리", recruit_status=True)
+    club = Club(club_name="CATS", category="학술", description="학술 동아리", recruit_status=True,
+                president_id=officer.user_id)  # 임원(김임원)이 회장
     db.add(club)
     db.flush()
     db.add_all([
