@@ -29,6 +29,7 @@ from app.schemas import (
     MemberRoleUpdate,
     MembershipDecision,
     MembershipOut,
+    PresidentTransfer,
     MemberStatus,
     MyMembershipOut,
 )
@@ -37,10 +38,10 @@ from app.security import get_club_or_404, get_current_user, get_membership, lock
 router = APIRouter(tags=["가입신청"])
 
 
-def _with_user(m: Membership, u: User) -> ApplicationOut:
+def _with_user(m: Membership, u: User, president_id: int | None = None) -> ApplicationOut:
     return ApplicationOut.model_validate(
         {**MembershipOut.model_validate(m).model_dump(), "user_name": u.name, "user_email": u.email,
-         "user_student_no": u.student_no}
+         "user_student_no": u.student_no, "is_president": president_id is not None and u.user_id == president_id}
     )
 
 
@@ -129,12 +130,16 @@ def cancel_join(club_id: int, db: Session = Depends(get_db), user: User = Depend
 
 @router.post("/clubs/{club_id}/leave", response_model=MembershipOut)
 def leave_club(club_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    """동아리 탈퇴 (본인). 마지막 남은 임원은 다른 부원을 임원으로 지정한 뒤에만 탈퇴할 수 있음."""
+    """동아리 탈퇴 (본인). 회장은 다른 부원에게 회장을 위임한 뒤에만 탈퇴할 수 있음.
+    (회장이 없는 예전 동아리는 마지막 남은 임원이 다른 부원을 임원으로 지정한 뒤 탈퇴)"""
     club = lock_club(db, club_id)
     m = get_membership(db, user.user_id, club_id)
     if m is None or m.status != "APPROVED":
         db.rollback()
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "가입된 동아리가 아닙니다.")
+    if club.president_id == user.user_id:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "회장은 탈퇴할 수 없습니다. 다른 부원에게 회장을 위임한 뒤 탈퇴해 주세요.")
     if m.member_role == "OFFICER" and _officer_count(db, club_id, exclude_membership_id=m.membership_id) == 0:
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT,
@@ -213,8 +218,8 @@ def decide_application(
 
 @router.get("/clubs/{club_id}/members", response_model=list[ApplicationOut])
 def list_members(club_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    """부원 목록 (임원 먼저, 그다음 승인일 순)"""
-    get_club_or_404(db, club_id)
+    """부원 목록 (회장, 임원, 부원 순, 같은 역할은 승인일 순)"""
+    club = get_club_or_404(db, club_id)
     require_officer(db, user, club_id)
     rows = db.execute(
         select(Membership, User)
@@ -222,7 +227,8 @@ def list_members(club_id: int, db: Session = Depends(get_db), user: User = Depen
         .where(Membership.club_id == club_id, Membership.status == "APPROVED")
         .order_by(Membership.member_role.desc(), Membership.approved_at, Membership.membership_id)
     ).all()
-    return [_with_user(m, u) for m, u in rows]
+    out = [_with_user(m, u, club.president_id) for m, u in rows]
+    return sorted(out, key=lambda a: not a.is_president)  # 회장을 맨 위로 (나머지 순서는 유지)
 
 
 @router.post("/clubs/{club_id}/members/{membership_id}/remove", response_model=MembershipOut)
@@ -261,11 +267,16 @@ def change_member_role(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """부원 ↔ 임원 변경 (임원, 또는 임원이 없어진 동아리를 위해 관리자).
-    마지막 남은 임원은 부원으로 바꿀 수 없음 (본인 포함)."""
+    """부원 ↔ 임원 변경. 회장만 가능 (회장이 없는 동아리를 위해 관리자도 가능).
+    회장 본인의 역할은 바꿀 수 없음 (회장 위임 이용). 마지막 남은 임원은 부원으로 바꿀 수 없음."""
     club = lock_club(db, club_id)
-    require_officer(db, user, club_id, allow_admin=True)
+    if user.role != "ADMIN" and club.president_id != user.user_id:
+        db.rollback()
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "임원 지정·해제는 회장만 할 수 있습니다.")
     m = _member_of_club_or_404(db, club_id, membership_id)
+    if m.user_id == club.president_id:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "회장의 역할은 바꿀 수 없습니다. 회장 위임을 이용해 주세요.")
     if m.status != "APPROVED":
         db.rollback()
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "가입된 부원만 역할을 바꿀 수 있습니다.")
@@ -281,3 +292,38 @@ def change_member_role(
             "동아리 임원으로 지정되었습니다." if data.member_role == "OFFICER" else "동아리 부원으로 변경되었습니다.")
     db.commit()
     return _reload(db, m)
+
+
+@router.post("/clubs/{club_id}/president", response_model=ApplicationOut)
+def transfer_president(
+    club_id: int,
+    data: PresidentTransfer,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """회장 위임. 현재 회장만 가능 (회장이 없거나 연락이 안 되는 동아리를 위해 관리자도 가능).
+    새 회장은 그 동아리에 가입된 부원이어야 하고 자동으로 임원이 됨. 기존 회장은 부원이 됨."""
+    club = lock_club(db, club_id)
+    if user.role != "ADMIN" and club.president_id != user.user_id:
+        db.rollback()
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "회장만 위임할 수 있습니다.")
+    target = _member_of_club_or_404(db, club_id, data.membership_id)
+    if target.status != "APPROVED":
+        db.rollback()
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "가입된 부원에게만 위임할 수 있습니다.")
+    if target.user_id == club.president_id:
+        db.rollback()
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "이미 회장입니다.")
+
+    old_president_id = club.president_id
+    _set_if(db, target.membership_id, ("APPROVED",), member_role="OFFICER")
+    if old_president_id is not None:
+        old = get_membership(db, old_president_id, club_id)
+        if old is not None:
+            _set_if(db, old.membership_id, ("APPROVED",), member_role="MEMBER")
+            _notify(db, old_president_id, club, "회장이 위임되어 부원으로 변경되었습니다.")
+    club.president_id = target.user_id
+    _notify(db, target.user_id, club, "동아리 회장으로 지정되었습니다.")
+    db.commit()
+    db.refresh(target)
+    return _with_user(target, db.get(User, target.user_id), club.president_id)

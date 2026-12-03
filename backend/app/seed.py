@@ -40,6 +40,7 @@ def main():
             db.flush()
             db.add(Membership(user_id=officer.user_id, club_id=club.club_id, member_role="OFFICER", status="APPROVED",
                               approved_at=datetime.now()))
+            club.president_id = officer.user_id
             print("빈 DB라서 기본 계정과 동아리를 만들었습니다.")
 
         # 승인일이 비어 있는 기존 부원은 신청일을 승인일로 채움 (approved_at 추가 이전 데이터)

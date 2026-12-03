@@ -49,6 +49,8 @@ class Club(Base):
     category: Mapped[str | None] = mapped_column(String(50), nullable=True)  # [추가]
     recruit_status: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # [추가]
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # [추가]
+    # [추가] 회장(user_id): 등록한 사람이 처음 회장. 회장만 임원 지정·해제, 위임 전에는 탈퇴 불가
+    president_id: Mapped[int | None] = mapped_column(ForeignKey("user.user_id", ondelete="SET NULL"), nullable=True)
 
 
 class Membership(Base):
