@@ -2,14 +2,6 @@
 import pytest
 
 from conftest import auth
-from app.routers.auth import login_limiter
-
-
-@pytest.fixture(autouse=True)
-def _reset_limiter():
-    login_limiter._fails.clear()
-    yield
-    login_limiter._fails.clear()
 
 
 def _login(client, email, pw):

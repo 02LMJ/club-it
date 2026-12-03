@@ -8,14 +8,6 @@ from conftest import auth
 from app.config import Settings, settings
 from app.main import app
 from app.models import Favorite, Membership, Notification, Post, User
-from app.routers.auth import login_limiter
-
-
-@pytest.fixture(autouse=True)
-def _reset_limiter():
-    login_limiter._fails.clear()
-    yield
-    login_limiter._fails.clear()
 
 
 # ---------- 요청 ID, 예상 못한 오류 ----------

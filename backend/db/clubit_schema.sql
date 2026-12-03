@@ -116,8 +116,20 @@ CREATE TABLE notification (
     created_at       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     post_id          INT          NULL,                      -- [추가] 알림을 눌렀을 때 이동할 게시물
     PRIMARY KEY (notification_id),
+    KEY idx_notification_user_created (user_id, created_at, notification_id),  -- [추가] 내 알림 최신순 (정렬 없이 앞에서 30개)
+    KEY idx_notification_user_unread (user_id, is_read, created_at),           -- [추가] 안 읽은 알림 수·목록
     CONSTRAINT fk_notification_user FOREIGN KEY (user_id) REFERENCES user(user_id) ON DELETE CASCADE,
     CONSTRAINT fk_notification_post FOREIGN KEY (post_id) REFERENCES post(post_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- 7-1. LOGIN_FAIL --------------------------------------------- [추가]
+-- 로그인·비밀번호 확인·초대 코드 실패 기록 (시도 횟수 제한). 서버 프로세스가 여러 개여도 같은 기준으로 셈
+CREATE TABLE login_fail (
+    fail_id    INT          NOT NULL AUTO_INCREMENT,
+    fail_key   VARCHAR(255) NOT NULL,                        -- 예: login|IP|이메일, account|이메일, invite|사용자번호
+    failed_at  DATETIME     NOT NULL,
+    PRIMARY KEY (fail_id),
+    KEY idx_login_fail_key_time (fail_key, failed_at)
 ) ENGINE=InnoDB;
 
 -- 8. AI_REQUEST_LOG -------------------------------------------- [추가]

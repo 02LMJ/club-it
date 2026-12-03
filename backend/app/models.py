@@ -108,6 +108,10 @@ class Favorite(Base):
 
 class Notification(Base):
     __tablename__ = "notification"
+    __table_args__ = (
+        Index("idx_notification_user_created", "user_id", "created_at", "notification_id"),  # 내 알림 최신순
+        Index("idx_notification_user_unread", "user_id", "is_read", "created_at"),  # 안 읽은 알림 수·목록
+    )
 
     notification_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("user.user_id", ondelete="CASCADE"))
@@ -155,3 +159,14 @@ class AiRequestLog(Base):
     task: Mapped[str] = mapped_column(String(20))
     success: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class LoginFail(Base):
+    """로그인·비밀번호 확인·초대 코드 실패 기록 (시도 횟수 제한용). 성공하면 해당 key의 기록을 지움.
+    fail_key 예: "login|IP|이메일", "account|이메일", "invite|사용자번호" """
+    __tablename__ = "login_fail"
+    __table_args__ = (Index("idx_login_fail_key_time", "fail_key", "failed_at"),)
+
+    fail_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    fail_key: Mapped[str] = mapped_column(String(255))
+    failed_at: Mapped[datetime] = mapped_column(DateTime)

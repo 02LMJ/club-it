@@ -10,18 +10,17 @@
   작성한 게시물·댓글은 "(탈퇴한 사용자)"로 남김 (다른 사람 댓글이 달린 글이 통째로 사라지지 않게)
 """
 import secrets
-import threading
-import time
-from collections import defaultdict
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import database
 from app.config import settings
 from app.database import get_db
-from app.models import AiRequestLog, Club, ClubRequest, Favorite, Membership, Notification, User
+from app.models import AiRequestLog, Club, ClubRequest, Favorite, LoginFail, Membership, Notification, User
 from app.schemas import AccountDelete, LoginRequest, PasswordChange, Token, UserCreate, UserOut
 from app.security import DELETED_EMAIL_SUFFIX, create_access_token, get_current_user, hash_password, verify_password
 
@@ -32,36 +31,40 @@ DELETED_NAME = "(탈퇴한 사용자)"
 
 # ---------- 로그인 시도 제한 ----------
 class LoginLimiter:
-    def __init__(self):
-        self._fails: dict[str, list[float]] = defaultdict(list)
-        self._lock = threading.Lock()
+    """실패 기록을 DB(login_fail 테이블)에 저장해서 셈.
+    서버 프로세스(워커)가 여러 개여도, 서버를 다시 켜도 같은 기준으로 제한됨.
+    (예전엔 프로세스 메모리에 저장 → 워커 2개면 제한이 워커마다 따로 계산되는 문제)
+    요청 처리용 세션과 별도의 세션을 써서, 요청이 실패해도 실패 기록은 남음."""
 
-    def _recent(self, key: str, now: float, window: float) -> list[float]:
-        fails = [t for t in self._fails.get(key, []) if now - t < window]
-        if fails:
-            self._fails[key] = fails
-        else:
-            self._fails.pop(key, None)
-        return fails
+    KEEP_DAYS = 1  # 이보다 오래된 기록은 지움 (가장 긴 잠금 시간보다 길게)
 
     def retry_after(self, key: str, max_fails: int | None = None, minutes: int | None = None) -> int:
         """최근 minutes분 동안 max_fails번 이상 틀렸으면 남은 초, 아니면 0 (기본값: LOGIN_* 설정)"""
         max_fails = settings.LOGIN_MAX_FAILS if max_fails is None else max_fails
         window = (settings.LOGIN_LOCK_MINUTES if minutes is None else minutes) * 60
-        now = time.monotonic()
-        with self._lock:
-            fails = self._recent(key, now, window)
-            if len(fails) < max_fails:
-                return 0
-            return int(window - (now - fails[-max_fails])) + 1
+        now = datetime.now()
+        with database.SessionLocal() as db:
+            recent = db.scalars(
+                select(LoginFail.failed_at)
+                .where(LoginFail.fail_key == key, LoginFail.failed_at > now - timedelta(seconds=window))
+                .order_by(LoginFail.failed_at.desc()).limit(max_fails)
+            ).all()
+        if len(recent) < max_fails:
+            return 0
+        return max(1, int(window - (now - recent[-1]).total_seconds()) + 1)
 
     def fail(self, key: str) -> None:
-        with self._lock:
-            self._fails[key].append(time.monotonic())
+        now = datetime.now()
+        with database.SessionLocal() as db:
+            db.add(LoginFail(fail_key=key, failed_at=now))
+            if secrets.randbelow(100) == 0:  # 가끔 오래된 기록 정리
+                db.execute(delete(LoginFail).where(LoginFail.failed_at < now - timedelta(days=self.KEEP_DAYS)))
+            db.commit()
 
     def reset(self, key: str) -> None:
-        with self._lock:
-            self._fails.pop(key, None)
+        with database.SessionLocal() as db:
+            db.execute(delete(LoginFail).where(LoginFail.fail_key == key))
+            db.commit()
 
 
 login_limiter = LoginLimiter()
