@@ -24,7 +24,7 @@
 ## 1. 서버 만들기 (처음 한 번)
 
 ### 1-1. 오라클 클라우드
-1. 가입할 때 **홈 리전은 서울(ap-seoul-1)** (나중에 못 바꿈, 무료 자원은 홈 리전에서만)
+1. 가입할 때 **홈 리전** 선택 (나중에 못 바꿈, 무료 자원은 홈 리전에서만). 우리는 서울이 목록에 없어 **도쿄(ap-tokyo-1)** 사용
 2. 콘솔 → Compute → Instances → **Create instance**
    - Image: **Ubuntu 24.04**
    - Shape: **Ampere(VM.Standard.A1.Flex)**, 1~2 OCPU / 6~12GB (무료 범위)
