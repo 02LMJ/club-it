@@ -7,14 +7,6 @@ from conftest import auth
 from app import mailer
 from app.config import settings
 from app.routers import auth as auth_router
-from app.routers.auth import login_limiter
-
-
-@pytest.fixture(autouse=True)
-def _reset_limiter():
-    login_limiter._fails.clear()
-    yield
-    login_limiter._fails.clear()
 
 
 # ---------- 메일 ----------
@@ -131,3 +123,17 @@ def test_success_resets_account_count(client, world, monkeypatch):
     assert client.post("/auth/login", json={**bad, "password": "test1234"}).status_code == 200
     for _ in range(2):
         assert client.post("/auth/login", json=bad).status_code == 401
+
+
+def test_limiter_is_shared_between_workers(db):
+    """워커(프로세스)가 여러 개여도 실패 횟수를 같이 셈: 기록이 DB에 있으므로 다른 인스턴스에서도 보임"""
+    from app.routers.auth import LoginLimiter
+    worker1, worker2 = LoginLimiter(), LoginLimiter()
+    for _ in range(3):
+        worker1.fail("login|1.2.3.4|a@cbnu.ac.kr")
+    for _ in range(2):
+        worker2.fail("login|1.2.3.4|a@cbnu.ac.kr")
+    assert worker1.retry_after("login|1.2.3.4|a@cbnu.ac.kr", max_fails=5, minutes=10) > 0
+    assert worker2.retry_after("login|1.2.3.4|a@cbnu.ac.kr", max_fails=5, minutes=10) > 0
+    worker2.reset("login|1.2.3.4|a@cbnu.ac.kr")
+    assert worker1.retry_after("login|1.2.3.4|a@cbnu.ac.kr", max_fails=5, minutes=10) == 0

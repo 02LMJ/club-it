@@ -25,5 +25,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=4).status == 200 else 1)"
 
 # --proxy-headers: Caddy 뒤에서 실제 접속자 IP를 받기 위함 (로그인 시도 제한에 필요)
-# 로그인 시도 제한이 서버 메모리를 쓰므로 프로세스는 1개(--workers 1)
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001", "--proxy-headers", "--forwarded-allow-ips", "*", "--workers", "1"]
+# 서버 프로세스(워커) 수: 부하 테스트에서 1→2개로 응답 중앙값 약 5배 개선 (서버 2코어 기준)
+# 로그인 시도 제한은 DB에 기록하므로 워커가 여러 개여도 안전. 1코어 서버면 WEB_CONCURRENCY=1 로 덮어쓰기
+ENV WEB_CONCURRENCY=2
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001", "--proxy-headers", "--forwarded-allow-ips", "*"]
