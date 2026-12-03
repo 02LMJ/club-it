@@ -1,5 +1,5 @@
 """요청/응답 JSON 형식. Flutter 앱과 주고받는 데이터 모양입니다."""
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
@@ -100,6 +100,7 @@ class ClubOut(ORM):
 # ---------- 가입신청 / 멤버 ----------
 class JoinRequest(BaseModel):
     message: str | None = Field(default=None, max_length=2000)  # 신청서 내용
+    invite_code: str | None = Field(default=None, max_length=32)  # 초대 링크로 들어온 경우: 모집 중이 아니어도 신청 가능
 
 
 class MembershipOut(ORM):
@@ -132,12 +133,44 @@ class MembershipDecision(BaseModel):
     reject_reason: str | None = Field(default=None, max_length=500)
 
 
+class BulkDecision(BaseModel):
+    """신청 관리 화면에서 체크한 신청들을 한 번에 승인/거절"""
+    membership_ids: list[int] = Field(min_length=1, max_length=200)
+    status: Literal["APPROVED", "REJECTED"]
+    reject_reason: str | None = Field(default=None, max_length=500)  # 거절할 때 (선택, 모두에게 같은 사유)
+
+
+class BulkDecisionOut(BaseModel):
+    processed: list[int]  # 처리된 membership_id
+    skipped: list[int]  # 이미 처리됐거나 취소됐거나 이 동아리 신청이 아닌 것
+
+
 class MemberRoleUpdate(BaseModel):
     member_role: MemberRole  # MEMBER(부원) / OFFICER(임원)
 
 
 class PresidentTransfer(BaseModel):
     membership_id: int  # 새 회장이 될 부원의 membership_id (그 동아리에 가입된 사람)
+
+
+# ---------- 초대 코드 ----------
+class InviteCodeCreate(BaseModel):
+    # 이 날짜 23:59:59(한국 시간)까지 유효. 비우면 만료 없음. 오늘~1년 뒤까지
+    expires_on: date | None = Field(default=None, description="만료일 (YYYY-MM-DD), 그날 밤까지 유효")
+
+
+class InviteCodeOut(BaseModel):
+    code: str | None  # 링크가 없거나(꺼짐) 만료됐으면 null
+    expires_at: datetime | None  # null 이면 만료 없음
+
+
+class InvitePreview(BaseModel):
+    """초대 링크를 열었을 때 가입 신청 화면에 보여줄 동아리 정보"""
+    club_id: int
+    club_name: str
+    category: str | None
+    description: str | None
+    member_count: int
 
 
 # ---------- 동아리 등록 신청 ----------

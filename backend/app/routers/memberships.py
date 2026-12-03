@@ -24,6 +24,8 @@ from app.database import get_db
 from app.models import REAPPLY_STATUSES, Club, Membership, Notification, User
 from app.schemas import (
     ApplicationOut,
+    BulkDecision,
+    BulkDecisionOut,
     JoinRequest,
     MemberRemove,
     MemberRoleUpdate,
@@ -33,6 +35,8 @@ from app.schemas import (
     MemberStatus,
     MyMembershipOut,
 )
+from app.routers.auth import login_limiter
+from app.routers.invites import check_guess_limit, invite_valid
 from app.security import get_club_or_404, get_current_user, get_membership, lock_club, require_officer
 
 router = APIRouter(tags=["가입신청"])
@@ -91,8 +95,16 @@ def apply_join(
     user: User = Depends(get_current_user),
 ):
     club = get_club_or_404(db, club_id)
+    code = data.invite_code if data else None
     if not club.recruit_status:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "현재 모집 중이 아닌 동아리입니다.")
+        # 임원이 준 초대 링크로 들어온 경우만 모집 기간이 아니어도 신청 가능 (승인은 똑같이 임원이)
+        if code:
+            key = check_guess_limit(user)
+            if not invite_valid(club, code):
+                login_limiter.fail(key)
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "초대 링크가 올바르지 않거나 만료되었습니다.")
+        else:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "현재 모집 중이 아닌 동아리입니다.")
     message = data.message if data else None
     already = HTTPException(status.HTTP_409_CONFLICT, "이미 신청했거나 가입된 동아리입니다.")
     m = get_membership(db, user.user_id, club_id)
@@ -214,6 +226,39 @@ def decide_application(
     _notify(db, m.user_id, club, f"가입 신청이 {'승인' if approved else '거절'}되었습니다.")
     db.commit()
     return _reload(db, m)
+
+
+@router.post("/clubs/{club_id}/applications/bulk", response_model=BulkDecisionOut)
+def decide_applications_bulk(
+    club_id: int,
+    data: BulkDecision,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """신청 관리 화면에서 체크한 신청들을 한 번에 승인/거절 (전체 선택 포함).
+    대기 중인 신청만 처리하고, 그 사이 취소·처리된 것이나 다른 동아리 신청은 skipped 로 돌려줌."""
+    club = get_club_or_404(db, club_id)
+    require_officer(db, user, club_id)
+    approved = data.status == "APPROVED"
+    now = datetime.now()
+    processed, skipped = [], []
+    for mid in dict.fromkeys(data.membership_ids):  # 중복 제거 (순서 유지)
+        m = db.get(Membership, mid)
+        if m is None or m.club_id != club_id:
+            skipped.append(mid)
+            continue
+        ok = _set_if(db, mid, ("PENDING",), status=data.status,
+                     reject_reason=None if approved else data.reject_reason,
+                     approved_at=now if approved else None)
+        if not ok:
+            skipped.append(mid)
+            continue
+        processed.append(mid)
+        text = "가입 신청이 승인되었습니다." if approved else "가입 신청이 거절되었습니다." + (
+            f" 사유: {data.reject_reason}" if data.reject_reason else "")
+        _notify(db, m.user_id, club, text)
+    db.commit()
+    return BulkDecisionOut(processed=processed, skipped=skipped)
 
 
 @router.get("/clubs/{club_id}/members", response_model=list[ApplicationOut])

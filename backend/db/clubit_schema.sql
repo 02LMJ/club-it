@@ -37,8 +37,11 @@ CREATE TABLE club (
     recruit_status  BOOLEAN      NOT NULL DEFAULT FALSE,     -- [추가] 이수신청서: 모집 여부
     is_deleted      BOOLEAN      NOT NULL DEFAULT FALSE,     -- [추가] 클래스 문서 Club.delete(): "삭제 상태로 변경"
     president_id    INT          NULL,                       -- [추가] 회장(user_id). 등록한 사람이 처음 회장, 위임으로 변경
+    invite_code     VARCHAR(16)  NULL,                       -- [추가] 초대 링크 코드 (링크로 들어오면 모집 중이 아니어도 가입 신청 가능)
+    invite_expires_at DATETIME   NULL,                       -- [추가] 초대 링크 만료 시각 (NULL = 만료 없음)
     PRIMARY KEY (club_id),
     UNIQUE KEY uq_club_name (club_name),                     -- [추가] 같은 이름 동아리 중복 방지
+    UNIQUE KEY uq_club_invite_code (invite_code),            -- [추가] 초대 코드 중복 방지
     CONSTRAINT fk_club_president FOREIGN KEY (president_id) REFERENCES user (user_id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
