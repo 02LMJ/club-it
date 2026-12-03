@@ -10,6 +10,8 @@ from app.config import settings
 _engine_kwargs = {"pool_pre_ping": True}
 if settings.db_url.startswith("mysql"):
     _engine_kwargs["isolation_level"] = "READ COMMITTED"
+    # 장애 실험: DB가 멈췄을 때 연결 시도가 길게 기다려 /health 가 4~8초 걸림 → 연결 대기 시간 제한
+    _engine_kwargs["connect_args"] = {"connect_timeout": settings.DB_CONNECT_TIMEOUT}
 engine = create_engine(settings.db_url, **_engine_kwargs)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 

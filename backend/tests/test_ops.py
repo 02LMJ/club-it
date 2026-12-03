@@ -64,6 +64,24 @@ def test_health_db_down(client, world, monkeypatch):
     assert r.status_code == 503 and r.json()["db"] == "error"
 
 
+def test_health_answers_fast_when_db_hangs(client, world, monkeypatch):
+    """DB가 응답하지 않고 멈춰 있어도 /health 는 HEALTH_DB_TIMEOUT 안에 503 (장애 실험에서 4~8초 걸리던 문제)"""
+    import time
+
+    from sqlalchemy.orm import Session
+
+    def hang(self, *a, **k):
+        time.sleep(1.5)
+
+    monkeypatch.setattr(Session, "execute", hang)
+    monkeypatch.setattr(settings, "HEALTH_DB_TIMEOUT", 0.3)
+    start = time.perf_counter()
+    r = client.get("/health")
+    elapsed = time.perf_counter() - start
+    assert r.status_code == 503 and r.json()["db"] == "error"
+    assert elapsed < 1.0
+
+
 # ---------- 운영 모드 검사 ----------
 def test_production_rejects_weak_settings():
     s = Settings(_env_file=None, APP_ENV="production", JWT_SECRET="change-me", DB_PASSWORD="", DATABASE_URL=None,
