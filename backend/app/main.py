@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import get_db
 from app.monitoring import log_event, send_alert, setup_monitoring
-from app.routers import admin, ai, auth, clubs, favorites, memberships, notifications, posts
+from app.routers import admin, ai, auth, club_requests, clubs, favorites, memberships, notifications, posts
 
 settings.check_production()
 
@@ -37,8 +37,9 @@ app.add_middleware(
 )
 setup_monitoring(app)
 
-for r in (auth, clubs, memberships, posts, favorites, notifications, ai, admin):
+for r in (auth, clubs, memberships, posts, favorites, notifications, ai, admin, club_requests):
     app.include_router(r.router)
+app.include_router(club_requests.admin_router)
 
 
 @app.get("/", tags=["상태확인"])

@@ -2,7 +2,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 UserRole = Literal["STUDENT", "OFFICER", "ADMIN"]
 MemberRole = Literal["MEMBER", "OFFICER"]
@@ -138,6 +138,56 @@ class MemberRoleUpdate(BaseModel):
 
 class PresidentTransfer(BaseModel):
     membership_id: int  # 새 회장이 될 부원의 membership_id (그 동아리에 가입된 사람)
+
+
+# ---------- 동아리 등록 신청 ----------
+ClubRequestType = Literal["NEW_CLUB", "TAKEOVER"]  # 새 동아리 등록 / 기존 동아리 회장 인수
+ClubRequestStatus = Literal["PENDING", "APPROVED", "REJECTED", "CANCELED"]
+
+
+class ClubRequestCreate(BaseModel):
+    request_type: ClubRequestType
+    club_name: str | None = Field(default=None, min_length=1, max_length=100)  # NEW_CLUB 필수
+    category: str | None = Field(default=None, max_length=50)
+    description: str | None = Field(default=None, max_length=5000)
+    club_id: int | None = None  # TAKEOVER 필수
+    position: str = Field(min_length=1, max_length=30, description="신청자 직책 (예: 회장)")
+    message: str | None = Field(default=None, max_length=1000, description="관리자 확인용 (지도교수, 설립 정보 등)")
+
+    @model_validator(mode="after")
+    def _check_type(self):
+        if self.request_type == "NEW_CLUB" and not (self.club_name and self.club_name.strip()):
+            raise ValueError("새 동아리 등록은 club_name이 필요합니다.")
+        if self.request_type == "TAKEOVER" and self.club_id is None:
+            raise ValueError("회장 인수는 club_id가 필요합니다.")
+        return self
+
+
+class ClubRequestOut(ORM):
+    request_id: int
+    user_id: int
+    request_type: ClubRequestType
+    club_id: int | None
+    club_name: str | None  # NEW_CLUB: 신청한 이름 / TAKEOVER: 대상 동아리 이름
+    category: str | None
+    description: str | None
+    position: str
+    message: str | None
+    status: ClubRequestStatus
+    reject_reason: str | None
+    created_at: datetime
+    processed_at: datetime | None
+
+
+class ClubRequestAdminOut(ClubRequestOut):
+    user_name: str
+    user_email: str
+    user_student_no: str | None = None
+    current_president_name: str | None = None  # TAKEOVER: 지금 회장 이름 (없으면 null)
+
+
+class ClubRequestReject(BaseModel):
+    reason: str | None = Field(default=None, max_length=500)
 
 
 class MemberRemove(BaseModel):

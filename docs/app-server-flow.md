@@ -153,7 +153,7 @@ sequenceDiagram
 | 회장 위임 | `POST /clubs/{club_id}/president` `{membership_id}` → 새 회장 정보 | **회장만** (관리자도 가능). 새 회장은 임원, 기존 회장은 부원이 됨 |
 | 글쓰기 | `POST /clubs/{club_id}/posts` `{post_type, visibility, title, content}` | 동아리 임원 |
 | 글쓰기 AI 보조 | 화면 진입 시 `GET /ai/status` → `enabled && allowed`면 버튼 표시. `POST /ai/assist` `{task, post_type, club_id, text}` → 제목 추천은 `suggestions`(5개), 나머지는 `result`, `remaining_today` | 동아리 임원 |
-| 동아리 등록 | `POST /clubs` | `role`이 OFFICER·ADMIN |
+| 동아리 등록 | 일반 사용자는 `POST /club-requests` 신청 → 관리자 승인 (아래 "동아리 등록 신청") | 누구나 신청 |
 | 동아리 정보·모집 여부 수정 | `PATCH /clubs/{club_id}` | 동아리 임원 |
 | 동아리 삭제 | `DELETE /clubs/{club_id}` | **관리자만** |
 
@@ -172,6 +172,21 @@ sequenceDiagram
 | OFFICER 지정·회수, 임원 목록 | `/admin/users`, `/admin/users/{id}/role`, `/admin/officers` | 관리자 |
 
 ---
+
+### 동아리 등록 신청 (2026-12-03 추가)
+동아리 등록은 이제 **신청 → 관리자 승인**으로 합니다. 승인되면 서버가 동아리를 바로 만들고 신청자가 회장이 됩니다.
+(기존 `POST /clubs`는 관리자, 그리고 관리자가 직접 등록 권한을 준 예외 계정만 사용)
+
+| 화면 | API | 처리 |
+|---|---|---|
+| 마이 → 동아리 등록 신청 | `POST /club-requests` `{request_type: "NEW_CLUB", club_name, category, description, position, message}` | 201 → "신청했어요. 관리자 확인 후 알림으로 알려드려요". 409: 대기 중인 신청이 이미 있음 / 같은 이름 동아리 있음 |
+| 동아리 상세 → 회장 인수 신청 (회장이 졸업·연락 두절일 때) | `POST /club-requests` `{request_type: "TAKEOVER", club_id, position, message}` | 400: 이미 회장 / 409: 대기 중인 신청 있음 |
+| 마이 → 내 신청 | `GET /club-requests/me` | `status`: PENDING(검토 중) / APPROVED(승인, `club_id`로 이동) / REJECTED(`reject_reason` 표시) / CANCELED |
+| 내 신청 취소 | `POST /club-requests/{request_id}/cancel` | 대기 중일 때만 |
+| 관리자 → 등록 신청 탭 | `GET /admin/club-requests?status=PENDING` | 신청자 이름·이메일·**학번**, 회장 인수는 `current_president_name`도 표시 → 동아리 명단과 대조 |
+| 승인 / 거절 | `POST /admin/club-requests/{id}/approve` / `POST .../reject` `{reason}`(선택) | 결과는 신청자에게 알림으로 감 |
+
+`message` 칸 안내 문구 예: "관리자가 확인할 내용 (예: 총동연 등록 여부, 지도교수, 신규 동아리 설립 정보)"
 
 ### 공통 오류 응답 (2026-11-29 추가)
 | 코드 | 상황 | 앱 처리 |
