@@ -16,6 +16,7 @@ import 'package:mobile/data/repositories/club_repository.dart';
 import 'package:mobile/data/repositories/membership_repository.dart';
 import 'package:mobile/data/repositories/notification_repository.dart';
 import 'package:mobile/data/repositories/post_repository.dart';
+import 'package:mobile/data/repositories/recommend_repository.dart';
 import 'package:mobile/features/admin/admin_screen.dart';
 import 'package:mobile/features/auth/auth_provider.dart';
 import 'package:mobile/features/post/widgets/ai_assist_panel.dart';
@@ -69,7 +70,7 @@ class FakeAuthRepository implements AuthRepository {
       );
 }
 
-Future<void> pumpApp(WidgetTester tester) async {
+Future<void> pumpApp(WidgetTester tester, {int recommendLimit = 5}) async {
   await tester.pumpWidget(
     MultiProvider(
       providers: [
@@ -87,6 +88,9 @@ Future<void> pumpApp(WidgetTester tester) async {
         ),
         Provider<PostRepository>(create: (_) => MockPostRepository()),
         Provider<AiRepository>(create: (_) => MockAiRepository()),
+        Provider<RecommendRepository>(
+          create: (_) => MockRecommendRepository(dailyLimit: recommendLimit),
+        ),
         Provider<ClubAdminRepository>(
           create: (_) => MockClubAdminRepository(),
         ),
@@ -965,5 +969,69 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('새 글 알림 켜기'), findsNothing);
     expect(find.byTooltip('새 글 알림 끄기'), findsNothing);
+  });
+
+  group('AI 동아리 추천', () {
+    Future<void> openRecommendTab(WidgetTester tester) async {
+      await tester.enterText(loginField(0), FakeAuthRepository.validEmail);
+      await tester.enterText(
+          loginField(1), FakeAuthRepository.validPassword);
+      await tester.tap(find.widgetWithText(FilledButton, '로그인'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('AI 추천'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> submit(WidgetTester tester) async {
+      final button = find.widgetWithText(FilledButton, '추천받기');
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('예시 문장으로 추천받으면 추천 이유와 근거가 보인다', (tester) async {
+      await pumpApp(tester);
+      await openRecommendTab(tester);
+
+      // 아무것도 입력하지 않으면 버튼 비활성
+      final button = find.widgetWithText(FilledButton, '추천받기');
+      await tester.ensureVisible(button);
+      expect(tester.widget<FilledButton>(button).onPressed, isNull);
+      expect(find.text('오늘 5/5회 남음'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('밴드는 처음인데 괜찮은 곳'));
+      await tester.tap(find.text('밴드는 처음인데 괜찮은 곳'));
+      await tester.pumpAndSettle();
+      await submit(tester);
+
+      expect(find.text('울림'), findsOneWidget);
+      expect(find.text('추천 근거'), findsOneWidget);
+      expect(find.textContaining('울림 정기 공연 안내'), findsOneWidget);
+
+      // 다시 입력 → 입력 내용 유지, 남은 횟수 줄어듦
+      await tester.tap(find.text('다시 입력'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('오늘 4/5회 남음'));
+      expect(find.text('오늘 4/5회 남음'), findsOneWidget);
+    });
+
+    testWidgets('맞는 동아리가 없으면 안내, 횟수를 다 쓰면 버튼이 막힌다',
+        (tester) async {
+      await pumpApp(tester, recommendLimit: 1);
+      await openRecommendTab(tester);
+
+      await tester.enterText(find.byType(TextFormField), '요리하고 싶어요');
+      await tester.pumpAndSettle();
+      await submit(tester);
+      expect(find.text('딱 맞는 동아리를 못 찾았어요'), findsOneWidget);
+
+      await tester.tap(find.text('다시 입력'));
+      await tester.pumpAndSettle();
+      final button = find.widgetWithText(FilledButton, '추천받기');
+      await tester.ensureVisible(button);
+      expect(tester.widget<FilledButton>(button).onPressed, isNull);
+      expect(find.text('오늘 추천 횟수를 모두 썼어요. 내일 다시 추천받을 수 있어요.'),
+          findsOneWidget);
+    });
   });
 }
