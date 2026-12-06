@@ -12,6 +12,7 @@ class ClubApplication {
     this.approvedAt,
     this.message,
     this.studentNo,
+    this.isPresident = false,
   });
 
   /// membership_id (승인·거절할 때 사용)
@@ -45,6 +46,26 @@ class ClubApplication {
   /// 신청자가 쓴 지원 동기
   final String? message;
 
+  /// 부원 목록에서 이 사람이 회장인지
+  final bool isPresident;
+
+  /// 역할·회장 여부만 바꾼 복사본 (가짜 데이터용)
+  ClubApplication copyWith({String? role, bool? isPresident}) {
+    return ClubApplication(
+      id: id,
+      userId: userId,
+      userName: userName,
+      userEmail: userEmail,
+      status: status,
+      role: role ?? this.role,
+      joinDate: joinDate,
+      approvedAt: approvedAt,
+      message: message,
+      studentNo: studentNo,
+      isPresident: isPresident ?? this.isPresident,
+    );
+  }
+
   factory ClubApplication.fromJson(Map<String, dynamic> json) {
     return ClubApplication(
       id: json['membership_id'] as int,
@@ -59,6 +80,7 @@ class ClubApplication {
           ? null
           : DateTime.parse(json['approved_at'] as String),
       message: json['message'] as String?,
+      isPresident: json['is_president'] as bool? ?? false,
     );
   }
 }

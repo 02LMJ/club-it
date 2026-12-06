@@ -123,8 +123,27 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
     if (mounted) _load();
   }
 
+  /// 임원: 부원 목록 → 돌아오면 새로고침 (회장을 위임했으면 임원 메뉴가 사라짐)
+  Future<void> _openMembers(Club club) async {
+    await context.push(RoutePaths.clubMembers(club.id));
+    if (mounted) _load();
+  }
+
   /// 동아리 탈퇴 (가입된 부원·임원 본인). 마지막 임원이면 서버 안내 문구를 그대로 보여줌
+  /// 회장은 먼저 다른 부원에게 위임해야 탈퇴할 수 있음 → 부원 목록으로 안내
   Future<void> _leave(Club club) async {
+    if (club.isPresident) {
+      final goMembers = await showConfirmDialog(
+        context,
+        title: '회장은 바로 탈퇴할 수 없어요',
+        message: '다른 부원에게 회장을 위임한 뒤 탈퇴해 주세요.\n'
+            '부원 목록의 ⋮ 메뉴에서 위임할 수 있어요.',
+        confirmLabel: '부원 목록',
+        cancelLabel: '닫기',
+      );
+      if (goMembers && mounted) await _openMembers(club);
+      return;
+    }
     final ok = await showConfirmDialog(
       context,
       title: '동아리 탈퇴',
@@ -218,7 +237,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
             if (club.isOfficer)
               IconButton(
                 tooltip: '부원 목록',
-                onPressed: () => context.push(RoutePaths.clubMembers(club.id)),
+                onPressed: () => _openMembers(club),
                 icon: const Icon(Icons.groups_outlined, size: 26),
               ),
             IconButton(
@@ -358,7 +377,14 @@ class _Header extends StatelessWidget {
                   size: 18, color: AppColors.textSecondary),
               const SizedBox(width: 6),
               Text('멤버 ${club.memberCount}명', style: AppTextStyles.caption),
-              if (club.isOfficer) ...[
+              if (club.isPresident) ...[
+                const SizedBox(width: AppSizes.gapS),
+                const AppBadge(
+                  label: '회장',
+                  color: AppColors.surface,
+                  backgroundColor: AppColors.accent,
+                ),
+              ] else if (club.isOfficer) ...[
                 const SizedBox(width: AppSizes.gapS),
                 const AppBadge(
                   label: '임원',

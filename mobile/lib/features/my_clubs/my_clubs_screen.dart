@@ -10,10 +10,11 @@ import '../../core/utils/date_format.dart';
 import '../../core/widgets/app_badge.dart';
 import '../../core/widgets/app_card.dart';
 import '../../data/models/my_membership.dart';
+import '../club/club_provider.dart';
 import '../mypage/membership_provider.dart';
 
 /// S09 내 동아리 탭
-/// 가입한 동아리(임원이면 임원 뱃지) / 가입 신청 현황(대기·거절 사유)
+/// 가입한 동아리(회장·임원이면 뱃지) / 가입 신청 현황(대기·거절 사유)
 /// 누르면 동아리 상세로 이동 (임원은 상세에서 동아리 관리)
 class MyClubsScreen extends StatelessWidget {
   const MyClubsScreen({super.key});
@@ -113,10 +114,21 @@ class _MembershipTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = membership;
-    final (fg, bg) = switch (m.status) {
-      'APPROVED' => (AppColors.surface, AppColors.primary),
-      'PENDING' => (AppColors.surface, AppColors.accent),
-      _ => (AppColors.closed, AppColors.closedBackground),
+    final isOfficer = m.status == 'APPROVED' && m.role == 'OFFICER';
+    // 회장 여부는 동아리 목록(GET /clubs의 is_president)에서 확인
+    // 회장은 항상 임원이므로, 위임으로 부원이 됐는데 목록이 예전 값이어도 '회장'으로 안 보이게 임원일 때만 확인
+    final isPresident = isOfficer &&
+        (context.watch<ClubProvider>().findById(m.clubId)?.isPresident ??
+            false);
+    final (label, fg, bg) = switch (m.status) {
+      'APPROVED' when isPresident =>
+        ('회장', AppColors.surface, AppColors.accent),
+      'APPROVED' when isOfficer =>
+        ('임원', AppColors.accent, AppColors.tagBackground),
+      'APPROVED' =>
+        ('가입 완료', AppColors.textSecondary, AppColors.tagBackground),
+      'PENDING' => (m.statusLabel, AppColors.surface, AppColors.accent),
+      _ => (m.statusLabel, AppColors.closed, AppColors.closedBackground),
     };
 
     return AppCard(
@@ -131,7 +143,7 @@ class _MembershipTile extends StatelessWidget {
                 child: Text(m.clubName,
                     style: AppTextStyles.subtitle.copyWith(fontSize: 17)),
               ),
-              AppBadge(label: m.statusLabel, color: fg, backgroundColor: bg),
+              AppBadge(label: label, color: fg, backgroundColor: bg),
             ],
           ),
           const SizedBox(height: 4),
