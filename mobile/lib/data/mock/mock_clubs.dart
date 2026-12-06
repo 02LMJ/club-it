@@ -45,6 +45,7 @@ const List<Club> mockClubs = [
     // 테스트 로그인 사용자(학생1)가 임원인 동아리 → 글쓰기·게시물 관리 확인용
     myStatus: 'APPROVED',
     myRole: 'OFFICER',
+    isPresident: true,
   ),
   Club(
     id: 6,

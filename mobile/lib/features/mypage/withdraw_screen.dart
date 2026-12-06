@@ -14,7 +14,7 @@ import '../auth/auth_provider.dart';
 /// 회원 탈퇴 (마이 → 회원 탈퇴)
 /// 지워지는 것·남는 것 안내 → 비밀번호 확인 → 탈퇴 → 로그아웃되어 시작 화면으로
 /// - 비밀번호가 틀리면 입력칸에 안내 (로그아웃되지 않음)
-/// - 마지막 임원인 동아리가 있으면 서버 안내 문구를 그대로 보여줌
+/// - 회장인 동아리가 있으면 서버 안내 문구를 그대로 보여줌
 class WithdrawScreen extends StatefulWidget {
   const WithdrawScreen({super.key});
 
@@ -68,7 +68,7 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
         if (e.statusCode == 401) {
           _passwordError = '비밀번호가 올바르지 않습니다.';
         } else {
-          _errorMessage = e.message; // 마지막 임원 등
+          _errorMessage = e.message; // 회장인 동아리가 있음 등
         }
       });
     } finally {
@@ -110,10 +110,10 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
             const SizedBox(height: AppSizes.gapM),
             const _InfoCard(
               icon: Icons.groups_outlined,
-              title: '동아리 임원이라면',
+              title: '동아리 회장이라면',
               lines: [
-                '마지막 남은 임원인 동아리가 있으면 탈퇴할 수 없어요.',
-                '다른 부원을 임원으로 지정한 뒤 탈퇴해 주세요.',
+                '회장인 동아리가 있으면 탈퇴할 수 없어요.',
+                '동아리 부원 목록에서 다른 부원에게 회장을 위임한 뒤 탈퇴해 주세요.',
               ],
             ),
             const SizedBox(height: AppSizes.gapXL),

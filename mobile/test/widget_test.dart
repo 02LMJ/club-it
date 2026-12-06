@@ -748,7 +748,7 @@ void main() {
     expect(find.text('부원 1명 · 임원 1명'), findsOneWidget);
   });
 
-  testWidgets('가입한 동아리에서 ⋮ → 동아리 탈퇴하면 다시 신청할 수 있게 된다',
+  testWidgets('회장은 바로 탈퇴할 수 없고, 부원 목록에서 회장을 위임할 수 있다',
       (tester) async {
     await pumpApp(tester);
     await tester.enterText(loginField(0), FakeAuthRepository.validEmail);
@@ -764,7 +764,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    // 학생1이 임원인 울림 → 탈퇴
+    // 학생1이 회장인 울림 → 탈퇴 누르면 위임 안내
     await tester.enterText(find.byType(TextField).first, '울림');
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(Card, '울림'));
@@ -773,13 +773,21 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('동아리 탈퇴'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('임원 권한도 함께 사라져요'), findsOneWidget);
-    await tester.tap(find.widgetWithText(TextButton, '탈퇴'));
+    expect(find.text('회장은 바로 탈퇴할 수 없어요'), findsOneWidget);
+
+    // [부원 목록] → 회장 배지 → 김부원에게 위임 → 상세 화면으로 돌아옴
+    await tester.tap(find.widgetWithText(TextButton, '부원 목록'));
+    await tester.pumpAndSettle();
+    expect(find.text('회장'), findsOneWidget);
+    await tester.tap(find.byTooltip('부원 메뉴'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('회장 위임'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '위임'));
     await tester.pumpAndSettle();
 
-    expect(find.text('울림에서 탈퇴했어요.'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, '가입 신청하기'), findsOneWidget);
-    expect(find.text('글쓰기'), findsNothing); // 임원 기능도 사라짐
+    expect(find.text('김부원님에게 회장을 위임했어요.'), findsOneWidget);
+    expect(find.text('부원 목록'), findsNothing); // 부원 목록 화면을 벗어남
   });
 
   testWidgets('부원이 아니면 부원 전용 글은 자물쇠로 보이고 열리지 않는다', (tester) async {

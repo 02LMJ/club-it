@@ -10,6 +10,7 @@ class Club {
     this.isFavorite = false,
     this.myStatus,
     this.myRole,
+    this.isPresident = false,
   });
 
   final int id;
@@ -38,6 +39,9 @@ class Club {
   /// 한 줄 소개: 소개글의 첫 줄
   String get summary => description.split('\n').first.trim();
 
+  /// 로그인한 내가 이 동아리 회장인지 (회장은 위임하기 전에는 탈퇴할 수 없음)
+  final bool isPresident;
+
   bool get isOfficer => myRole == 'OFFICER';
 
   /// 일부 값만 바꾼 복사본 (가짜 데이터에서 가입 상태를 바꿀 때 사용)
@@ -52,6 +56,7 @@ class Club {
       isFavorite: isFavorite ?? this.isFavorite,
       myStatus: myStatus ?? this.myStatus,
       myRole: myRole ?? this.myRole,
+      isPresident: isPresident,
     );
   }
 
@@ -68,6 +73,7 @@ class Club {
       isFavorite: json['is_favorite'] as bool? ?? false,
       myStatus: json['my_status'] as String?,
       myRole: json['my_role'] as String?,
+      isPresident: json['is_president'] as bool? ?? false,
     );
   }
 }

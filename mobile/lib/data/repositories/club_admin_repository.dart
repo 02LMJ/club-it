@@ -24,6 +24,9 @@ abstract class ClubAdminRepository {
   /// 부원 ↔ 임원 변경 (MEMBER / OFFICER). 마지막 임원은 부원으로 못 바꿈
   Future<void> changeMemberRole(int clubId, int membershipId, String role);
 
+  /// 회장 위임 (회장만). 새 회장은 임원이 되고, 기존 회장은 부원이 됨
+  Future<void> transferPresident(int clubId, int membershipId);
+
   /// 동아리 등록 (OFFICER 권한 사용자·관리자). 등록한 사람은 자동으로 그 동아리 임원
   Future<Club> createClub({
     required String name,
@@ -105,6 +108,13 @@ class ApiClubAdminRepository implements ClubAdminRepository {
       {String? reason}) async {
     await _api.post('/clubs/$clubId/members/$membershipId/remove',
         body: {'reason': reason});
+  }
+
+  /// POST /clubs/{clubId}/president
+  @override
+  Future<void> transferPresident(int clubId, int membershipId) async {
+    await _api.post('/clubs/$clubId/president',
+        body: {'membership_id': membershipId});
   }
 
   /// PATCH /clubs/{clubId}/members/{membershipId}/role
@@ -210,6 +220,7 @@ class MockClubAdminRepository implements ClubAdminRepository {
       status: 'APPROVED',
       role: 'OFFICER',
       joinDate: DateTime(2026, 3, 2, 10, 0),
+      isPresident: true,
     ),
     ClubApplication(
       id: 5,
@@ -274,24 +285,26 @@ class MockClubAdminRepository implements ClubAdminRepository {
   Future<void> changeMemberRole(
       int clubId, int membershipId, String role) async {
     final i = _members.indexWhere((m) => m.id == membershipId);
-    final m = _members[i];
-    _members[i] = ClubApplication(
-      id: m.id,
-      userId: m.userId,
-      userName: m.userName,
-      userEmail: m.userEmail,
-      status: m.status,
-      role: role,
-      joinDate: m.joinDate,
-      approvedAt: m.approvedAt,
-      message: m.message,
-    );
+    _members[i] = _members[i].copyWith(role: role);
+  }
+
+  @override
+  Future<void> transferPresident(int clubId, int membershipId) async {
+    for (var i = 0; i < _members.length; i++) {
+      final m = _members[i];
+      if (m.id == membershipId) {
+        _members[i] = m.copyWith(role: 'OFFICER', isPresident: true);
+      } else if (m.isPresident) {
+        _members[i] = m.copyWith(role: 'MEMBER', isPresident: false);
+      }
+    }
   }
 
   @override
   Future<List<ClubApplication>> fetchMembers(int clubId) async {
     final list = List.of(_members)
       ..sort((a, b) {
+        if (a.isPresident != b.isPresident) return a.isPresident ? -1 : 1;
         if (a.role != b.role) return a.role == 'OFFICER' ? -1 : 1;
         return a.userName.compareTo(b.userName);
       });
