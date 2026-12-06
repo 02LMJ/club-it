@@ -13,6 +13,7 @@ import 'data/repositories/club_repository.dart';
 import 'data/repositories/membership_repository.dart';
 import 'data/repositories/notification_repository.dart';
 import 'data/repositories/post_repository.dart';
+import 'data/repositories/recommend_repository.dart';
 import 'features/auth/auth_provider.dart';
 import 'features/club/club_provider.dart';
 import 'features/mypage/membership_provider.dart';
@@ -74,6 +75,12 @@ Future<void> main() async {
         ),
         Provider<PostRepository>.value(value: ApiPostRepository(apiClient)),
         Provider<AiRepository>.value(value: ApiAiRepository(apiClient)),
+        // 서버 추천 API가 생기기 전 화면 확인용: flutter run --dart-define=MOCK_RECOMMEND=true
+        Provider<RecommendRepository>.value(
+          value: const bool.fromEnvironment('MOCK_RECOMMEND')
+              ? MockRecommendRepository()
+              : ApiRecommendRepository(apiClient),
+        ),
         Provider<ClubAdminRepository>.value(
           value: ApiClubAdminRepository(apiClient),
         ),
