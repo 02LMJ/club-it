@@ -6,6 +6,7 @@ class RoutePaths {
   static const welcome = '/welcome';
   static const login = '/login';
   static const signup = '/signup';
+  static const forgotPassword = '/forgot-password';
 
   // 하단 탭 4개: 홈 · 내 동아리 · AI 추천 · 마이
   static const home = '/';
@@ -27,6 +28,7 @@ class RoutePaths {
   static const clubNew = '/clubs/new';
   static const admin = '/admin';
   static const withdraw = '/withdraw';
+  static const changePassword = '/password';
   static String postEdit(int postId) => '/posts/$postId/edit';
 
   // 개발용

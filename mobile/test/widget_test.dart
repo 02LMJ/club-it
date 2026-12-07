@@ -62,20 +62,41 @@ class FakeAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<User> fetchMe() async => const User(
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    if (currentPassword != validPassword) {
+      throw const ApiException(
+          statusCode: 401, message: '현재 비밀번호가 올바르지 않습니다.');
+    }
+    mustChange = false;
+  }
+
+  /// true면 임시 비밀번호로 로그인한 계정처럼 (비밀번호 변경 화면으로 강제 이동)
+  bool mustChange = false;
+
+  @override
+  Future<User> fetchMe() async => User(
         id: 1,
         email: validEmail,
         name: '학생1',
         role: 'STUDENT',
+        mustChangePassword: mustChange,
       );
 }
 
-Future<void> pumpApp(WidgetTester tester, {int recommendLimit = 5}) async {
+Future<void> pumpApp(
+  WidgetTester tester, {
+  int recommendLimit = 5,
+  FakeAuthRepository? auth,
+}) async {
   await tester.pumpWidget(
     MultiProvider(
       providers: [
         ChangeNotifierProvider(
-          create: (_) => AuthProvider(FakeAuthRepository(), TokenStorage()),
+          create: (_) =>
+              AuthProvider(auth ?? FakeAuthRepository(), TokenStorage()),
         ),
         ChangeNotifierProvider(
           create: (_) => ClubProvider(MockClubRepository())..loadClubs(),
@@ -1040,6 +1061,123 @@ void main() {
       expect(tester.widget<FilledButton>(button).onPressed, isNull);
       expect(find.text('오늘 추천 횟수를 모두 썼어요. 내일 다시 추천받을 수 있어요.'),
           findsOneWidget);
+    });
+  });
+
+  group('비밀번호', () {
+    Future<void> login(WidgetTester tester) async {
+      await tester.enterText(loginField(0), FakeAuthRepository.validEmail);
+      await tester.enterText(
+          loginField(1), FakeAuthRepository.validPassword);
+      await tester.tap(find.widgetWithText(FilledButton, '로그인'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> fillAndSubmit(WidgetTester tester, String current,
+        {String button = '비밀번호 변경'}) async {
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), current);
+      await tester.enterText(fields.at(1), 'newpass123');
+      await tester.enterText(fields.at(2), 'newpass123');
+      final submit = find.widgetWithText(FilledButton, button);
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('마이 → 비밀번호 변경: 현재 비밀번호가 틀리면 안내, 맞으면 변경',
+        (tester) async {
+      await pumpApp(tester);
+      await login(tester);
+      await tester.tap(find.text('마이'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, '비밀번호 변경'));
+      await tester.pumpAndSettle();
+
+      // 틀린 현재 비밀번호 → 입력칸 안내, 로그인 유지
+      await fillAndSubmit(tester, 'wrong-password');
+      expect(find.text('현재 비밀번호가 올바르지 않습니다.'), findsOneWidget);
+
+      // 맞는 비밀번호 → 안내 후 마이로 돌아옴
+      await fillAndSubmit(tester, FakeAuthRepository.validPassword);
+      expect(find.text('비밀번호를 변경했어요.'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, '비밀번호 변경'), findsNothing);
+    });
+
+    testWidgets('임시 비밀번호로 로그인하면 변경 화면으로 가고, 바꾸면 다시 로그인한다',
+        (tester) async {
+      await pumpApp(tester, auth: FakeAuthRepository()..mustChange = true);
+      await login(tester);
+
+      expect(find.textContaining('임시 비밀번호로 로그인했어요'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, '로그아웃'), findsOneWidget);
+      expect(find.textContaining('어떤 동아리를'), findsNothing);
+
+      await fillAndSubmit(tester, FakeAuthRepository.validPassword,
+          button: '새 비밀번호 저장');
+      expect(find.text('비밀번호를 변경했어요. 새 비밀번호로 로그인해 주세요.'),
+          findsOneWidget);
+      expect(find.text('다시 만나서 반가워요'), findsOneWidget); // 로그인 화면
+    });
+
+    testWidgets('비밀번호 찾기: 임시 비밀번호 확인 → 새 비밀번호 → 다시 로그인',
+        (tester) async {
+      await pumpApp(tester, auth: FakeAuthRepository()..mustChange = true);
+      await tester.tap(find.text('비밀번호를 잊으셨나요?'));
+      await tester.pumpAndSettle();
+      expect(find.text('비밀번호 찾기'), findsOneWidget);
+
+      // 틀린 임시 비밀번호 → 안내
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), FakeAuthRepository.validEmail);
+      await tester.enterText(fields.at(1), 'wrong-temp');
+      await tester.tap(find.widgetWithText(FilledButton, '확인'));
+      await tester.pumpAndSettle();
+      expect(find.text('이메일 또는 임시 비밀번호가 올바르지 않습니다.'), findsOneWidget);
+
+      // 맞으면 새 비밀번호 설정 화면 (임시 비밀번호는 다시 묻지 않음)
+      await tester.enterText(fields.at(1), FakeAuthRepository.validPassword);
+      await tester.tap(find.widgetWithText(FilledButton, '확인'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('임시 비밀번호가 확인됐어요'), findsOneWidget);
+      expect(find.byType(TextFormField), findsNWidgets(2));
+
+      await tester.enterText(find.byType(TextFormField).at(0), 'newpass123');
+      await tester.enterText(find.byType(TextFormField).at(1), 'newpass123');
+      final save = find.widgetWithText(FilledButton, '새 비밀번호 저장');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      // 바로 로그인되지 않고 로그인 화면으로
+      expect(find.text('다시 만나서 반가워요'), findsOneWidget);
+      expect(find.textContaining('어떤 동아리를'), findsNothing);
+    });
+
+    testWidgets('관리자는 사용자에게 임시 비밀번호를 발급할 수 있다', (tester) async {
+      await tester.pumpWidget(
+        Provider<AdminRepository>(
+          create: (_) => MockAdminRepository(),
+          child: MaterialApp(theme: AppTheme.light, home: const AdminScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 관리자 계정 줄에는 메뉴 없음 → 사용자 4명 중 3명
+      expect(find.byTooltip('사용자 메뉴'), findsNWidgets(3));
+
+      await tester.tap(find.byTooltip('사용자 메뉴').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('임시 비밀번호 발급'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, '발급'));
+      await tester.pumpAndSettle();
+
+      final temp = tester.widget<SelectableText>(
+          find.byKey(const ValueKey('temp-password')));
+      expect(temp.data, 'Tmp7kQ2xPa');
+      await tester.tap(find.widgetWithText(TextButton, '닫기'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('temp-password')), findsNothing);
     });
   });
 }

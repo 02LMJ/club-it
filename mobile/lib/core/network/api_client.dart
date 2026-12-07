@@ -36,8 +36,10 @@ class ApiClient {
   Future<dynamic> post(String path, {Object? body}) =>
       _send('POST', path, body: body);
 
-  Future<dynamic> patch(String path, {Object? body}) =>
-      _send('PATCH', path, body: body);
+  /// [logoutOn401]: false면 401을 '토큰 만료'로 보지 않음 (현재 비밀번호 틀림 등)
+  Future<dynamic> patch(String path,
+          {Object? body, bool logoutOn401 = true}) =>
+      _send('PATCH', path, body: body, logoutOn401: logoutOn401);
 
   /// [logoutOn401]: false면 401이 와도 자동 로그아웃하지 않음
   /// (회원 탈퇴처럼 비밀번호가 틀려서 401이 오는 요청용)

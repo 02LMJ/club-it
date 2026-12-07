@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/network/api_exception.dart';
@@ -14,7 +15,8 @@ import '../../data/models/admin_user.dart';
 import '../../data/repositories/admin_repository.dart';
 
 /// S13 관리자 메뉴 (시스템 관리자만)
-/// [사용자] 이름·이메일 검색, 권한별 보기, 동아리 등록 권한(OFFICER) 지정·회수
+/// [사용자] 이름·이메일·학번 검색, 권한별 보기, 동아리 등록 권한(OFFICER) 지정·회수,
+///         ⋮ → 임시 비밀번호 발급 (비밀번호를 잊은 학생, 본인 확인은 관리자가 직접)
 /// [등록 권한 현황] OFFICER별로 임원인 동아리
 class AdminScreen extends StatelessWidget {
   const AdminScreen({super.key});
@@ -147,6 +149,39 @@ class _UsersTabState extends State<_UsersTab> {
     }
   }
 
+  /// ⋮ → 임시 비밀번호 발급 → 결과 창에서 한 번만 보여줌 (복사 가능)
+  Future<void> _issueTempPassword(AdminUser u) async {
+    final ok = await showConfirmDialog(
+      context,
+      title: '임시 비밀번호 발급',
+      message: '${u.name}님(${u.email})에게 임시 비밀번호를 발급할까요?\n'
+          '지금 비밀번호는 더 이상 쓸 수 없게 되고, 다음 로그인 때 새 비밀번호로 바꿔야 해요.\n'
+          '본인인지 꼭 확인한 뒤 발급해 주세요.',
+      confirmLabel: '발급',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+
+    setState(() => _busyId = u.id);
+    try {
+      final temp = await _repo.issueTempPassword(u.id);
+      if (!mounted) return;
+      // 결과 창을 띄우기 전에 로딩 표시를 끔 (창이 열려 있는 동안 스피너가 돌지 않게)
+      setState(() => _busyId = null);
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _TempPasswordDialog(name: u.name, password: temp),
+      );
+    } on ApiException catch (e) {
+      if (mounted) _snack(e.message);
+    } catch (_) {
+      if (mounted) _snack('임시 비밀번호를 발급하지 못했어요. 잠시 후 다시 시도해주세요.');
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -243,6 +278,7 @@ class _UsersTabState extends State<_UsersTab> {
                   user: _users[i],
                   isBusy: _busyId == _users[i].id,
                   onToggle: _busyId == null ? _toggleRole : null,
+                  onTempPassword: _busyId == null ? _issueTempPassword : null,
                 ),
               ],
             ],
@@ -259,11 +295,13 @@ class _UserTile extends StatelessWidget {
     required this.user,
     required this.isBusy,
     required this.onToggle,
+    required this.onTempPassword,
   });
 
   final AdminUser user;
   final bool isBusy;
   final void Function(AdminUser user)? onToggle;
+  final void Function(AdminUser user)? onTempPassword;
 
   @override
   Widget build(BuildContext context) {
@@ -344,8 +382,82 @@ class _UserTile extends StatelessWidget {
                   )
                 : action,
           ],
+          // 관리자 계정은 임시 비밀번호 발급 불가 (서버 규칙)
+          if (u.role != 'ADMIN')
+            PopupMenuButton<String>(
+              tooltip: '사용자 메뉴',
+              color: AppColors.surface,
+              enabled: onTempPassword != null,
+              onSelected: (_) => onTempPassword?.call(u),
+              itemBuilder: (context) => const [
+                PopupMenuItem(value: 'temp', child: Text('임시 비밀번호 발급')),
+              ],
+            ),
         ],
       ),
+    );
+  }
+}
+
+/// 발급된 임시 비밀번호 (서버에 해시만 남으므로 이 창을 닫으면 다시 볼 수 없음)
+class _TempPasswordDialog extends StatelessWidget {
+  const _TempPasswordDialog({required this.name, required this.password});
+
+  final String name;
+  final String password;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AppColors.surface,
+      surfaceTintColor: AppColors.surface,
+      title: const Text('임시 비밀번호'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('$name님에게 아래 비밀번호를 전달해 주세요.',
+              style: AppTextStyles.body),
+          const SizedBox(height: AppSizes.gapL),
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: AppSizes.gapL),
+            decoration: BoxDecoration(
+              color: AppColors.tagBackground,
+              borderRadius: BorderRadius.circular(AppSizes.radiusS),
+            ),
+            child: SelectableText(
+              password,
+              key: const ValueKey('temp-password'),
+              textAlign: TextAlign.center,
+              style: AppTextStyles.headline
+                  .copyWith(fontSize: 24, letterSpacing: 2),
+            ),
+          ),
+          const SizedBox(height: AppSizes.gapM),
+          Text(
+            '이 창을 닫으면 다시 볼 수 없어요. 로그인하면 바로 새 비밀번호로 바꾸게 돼요.',
+            style: AppTextStyles.caption.copyWith(color: AppColors.error),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: password));
+            if (context.mounted) {
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                    const SnackBar(content: Text('임시 비밀번호를 복사했어요.')));
+            }
+          },
+          child: const Text('복사'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('닫기'),
+        ),
+      ],
     );
   }
 }

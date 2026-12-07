@@ -124,6 +124,16 @@ class _LoginScreenState extends State<LoginScreen> {
                       isLoading: _isLoading,
                       onPressed: _submit,
                     ),
+                    Center(
+                      child: AppButton(
+                        label: '비밀번호를 잊으셨나요?',
+                        variant: AppButtonVariant.text,
+                        fullWidth: false,
+                        onPressed: _isLoading
+                            ? null
+                            : () => context.push(RoutePaths.forgotPassword),
+                      ),
+                    ),
                     const SizedBox(height: AppSizes.gapM),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,

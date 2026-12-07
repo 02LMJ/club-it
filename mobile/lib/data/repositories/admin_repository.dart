@@ -11,6 +11,10 @@ abstract class AdminRepository {
   Future<AdminUser> changeRole(int userId, String role);
 
   Future<List<OfficerSummary>> fetchOfficers();
+
+  /// 임시 비밀번호 발급 → 응답에서 한 번만 받을 수 있는 임시 비밀번호(10자리)
+  /// 사용자는 다음 로그인 때 반드시 새 비밀번호로 바꿔야 함. 관리자 계정은 400
+  Future<String> issueTempPassword(int userId);
 }
 
 /// 실제 서버(FastAPI)와 통신하는 구현
@@ -38,6 +42,13 @@ class ApiAdminRepository implements AdminRepository {
     final data =
         await _api.patch('/admin/users/$userId/role', body: {'role': role});
     return AdminUser.fromJson(data as Map<String, dynamic>);
+  }
+
+  /// POST /admin/users/{userId}/temp-password
+  @override
+  Future<String> issueTempPassword(int userId) async {
+    final data = await _api.post('/admin/users/$userId/temp-password');
+    return (data as Map<String, dynamic>)['temp_password'] as String;
   }
 
   /// GET /admin/officers
@@ -98,6 +109,9 @@ class MockAdminRepository implements AdminRepository {
     _users[i] = _users[i].copyWith(role: role);
     return _users[i];
   }
+
+  @override
+  Future<String> issueTempPassword(int userId) async => 'Tmp7kQ2xPa';
 
   @override
   Future<List<OfficerSummary>> fetchOfficers() async {

@@ -21,6 +21,13 @@ class AuthProvider extends ChangeNotifier {
   User? get user => _user;
   bool get isLoggedIn => _user != null;
 
+  /// 임시 비밀번호로 로그인한 상태 → router가 비밀번호 변경 화면으로만 보냄
+  bool get mustChangePassword => _user?.mustChangePassword ?? false;
+
+  /// '비밀번호를 잊으셨나요?'에서 입력한 임시 비밀번호 (변경 화면에서 다시 묻지 않으려고 잠깐 보관)
+  String? _tempPassword;
+  String? get tempPassword => _tempPassword;
+
   /// 앱 시작 시: 저장된 토큰이 있으면 서버에 확인해서 자동 로그인
   Future<void> restore() async {
     final token = await _tokenStorage.read();
@@ -50,6 +57,23 @@ class AuthProvider extends ChangeNotifier {
       rethrow;
     }
     notifyListeners();
+  }
+
+  /// '비밀번호를 잊으셨나요?' → 이메일 + 관리자에게 받은 임시 비밀번호로 확인
+  /// 맞으면 로그인되고, router가 새 비밀번호 입력 화면으로 보냄. 틀리면 [ApiException]
+  Future<void> loginWithTempPassword({
+    required String email,
+    required String tempPassword,
+  }) async {
+    _tempPassword = tempPassword;
+    try {
+      await login(email: email, password: tempPassword);
+    } catch (_) {
+      _tempPassword = null;
+      rethrow;
+    }
+    // 임시 비밀번호가 아니라 원래 비밀번호였으면 그냥 로그인된 것
+    if (!mustChangePassword) _tempPassword = null;
   }
 
   /// 회원가입 후 바로 로그인까지 진행
@@ -85,6 +109,22 @@ class AuthProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// 비밀번호 변경. 실패하면 [ApiException]
+  /// 임시 비밀번호 상태(비밀번호 찾기·임시 비밀번호 로그인)였으면 바꾼 뒤 로그아웃 →
+  /// 사용자가 새 비밀번호로 직접 다시 로그인
+  /// (평소 변경은 바뀌는 정보가 없으므로 알리지 않음 → 라우터가 다시 계산되지 않음)
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _repository.changePassword(
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+    );
+    _tempPassword = null;
+    if (mustChangePassword) await logout();
+  }
+
   /// 회원 탈퇴 → 성공하면 로그아웃 (router가 시작 화면으로 이동)
   /// 실패하면 [ApiException]을 그대로 던짐 (화면에서 안내)
   Future<void> deleteAccount(String password) async {
@@ -95,6 +135,7 @@ class AuthProvider extends ChangeNotifier {
   Future<void> logout() async {
     await _tokenStorage.clear();
     _user = null;
+    _tempPassword = null;
     notifyListeners();
   }
 

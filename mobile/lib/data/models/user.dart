@@ -6,6 +6,7 @@ class User {
     required this.name,
     required this.role,
     this.studentNo,
+    this.mustChangePassword = false,
   });
 
   final int id;
@@ -17,6 +18,9 @@ class User {
 
   /// 학번 (관리자 계정은 null)
   final String? studentNo;
+
+  /// 관리자가 임시 비밀번호를 발급한 계정 → 새 비밀번호로 바꾸기 전에는 다른 화면으로 못 감
+  final bool mustChangePassword;
 
   bool get isAdmin => role == 'ADMIN';
 
@@ -30,6 +34,7 @@ class User {
       name: json['name'] as String,
       role: json['role'] as String? ?? 'STUDENT',
       studentNo: json['student_no'] as String?,
+      mustChangePassword: json['must_change_password'] as bool? ?? false,
     );
   }
 }
