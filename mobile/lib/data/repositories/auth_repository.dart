@@ -16,6 +16,13 @@ abstract class AuthRepository {
 
   Future<User> fetchMe();
 
+  /// 비밀번호 변경 (임시 비밀번호를 받은 경우 그 임시 비밀번호가 현재 비밀번호)
+  /// 401 현재 비밀번호 틀림 / 400 같은 비밀번호 / 422 8자 미만 / 429 여러 번 틀림
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  });
+
   /// 회원 탈퇴 (비밀번호로 본인 확인)
   /// 비밀번호가 틀리면 401, 마지막 임원인 동아리가 있으면 409
   Future<void> deleteAccount(String password);
@@ -61,6 +68,23 @@ class ApiAuthRepository implements AuthRepository {
   Future<User> fetchMe() async {
     final data = await _api.get('/auth/me');
     return User.fromJson(data as Map<String, dynamic>);
+  }
+
+  /// PATCH /auth/me/password
+  /// 현재 비밀번호가 틀려서 오는 401은 '토큰 만료'가 아니므로 자동 로그아웃하지 않음
+  @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _api.patch(
+      '/auth/me/password',
+      body: {
+        'current_password': currentPassword,
+        'new_password': newPassword,
+      },
+      logoutOn401: false,
+    );
   }
 
   /// DELETE /auth/me

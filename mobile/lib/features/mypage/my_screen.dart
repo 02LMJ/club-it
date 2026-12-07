@@ -11,7 +11,7 @@ import '../../core/widgets/confirm_dialog.dart';
 import '../auth/auth_provider.dart';
 
 /// S10 마이 탭
-/// 내 정보 / (관리자) 관리자 메뉴 / 로그아웃 / 회원 탈퇴(관리자 제외)
+/// 내 정보 / (관리자) 관리자 메뉴 / 비밀번호 변경 / 로그아웃 / 회원 탈퇴(관리자 제외)
 /// 가입한 동아리·가입 신청 현황은 [내 동아리] 탭으로 옮김
 class MyScreen extends StatelessWidget {
   const MyScreen({super.key});
@@ -78,6 +78,12 @@ class MyScreen extends StatelessWidget {
             padding: EdgeInsets.zero,
             child: Column(
               children: [
+                ListTile(
+                  leading: const Icon(Icons.lock_outline_rounded),
+                  title: const Text('비밀번호 변경'),
+                  onTap: () => context.push(RoutePaths.changePassword),
+                ),
+                const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.palette_outlined),
                   title: const Text('디자인 미리보기 (개발용)'),

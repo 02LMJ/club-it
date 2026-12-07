@@ -58,6 +58,15 @@ class AppTextField extends StatefulWidget {
 class _AppTextFieldState extends State<AppTextField> {
   late bool _obscured = widget.obscureText;
 
+  /// 눈 아이콘 버튼은 키보드 포커스를 받지 않음
+  final _toggleFocus = FocusNode(skipTraversal: true, canRequestFocus: false);
+
+  @override
+  void dispose() {
+    _toggleFocus.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final field = TextFormField(
@@ -79,6 +88,8 @@ class _AppTextFieldState extends State<AppTextField> {
             widget.prefixIcon == null ? null : Icon(widget.prefixIcon),
         suffixIcon: widget.obscureText
             ? IconButton(
+                // 탭(Tab) 키로 이동할 때 눈 아이콘은 건너뛰고 다음 입력칸으로 (마우스·터치로는 그대로 누를 수 있음)
+                focusNode: _toggleFocus,
                 onPressed: () => setState(() => _obscured = !_obscured),
                 icon: Icon(
                   _obscured
