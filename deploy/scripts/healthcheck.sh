@@ -3,7 +3,9 @@
 # 크론으로 5분마다 실행 (README 참고)
 source "$(dirname "$0")/_common.sh"
 
-URL="https://$(env_value DOMAIN)/health"
+# HEALTH_URL 을 .env.production 에 적으면 그 주소로 확인 (내 PC 실험용: http://localhost/health)
+URL="$(env_value HEALTH_URL)"
+[ -n "$URL" ] || URL="https://$(env_value DOMAIN)/health"
 STATE_FILE=".health_state"
 prev="$(cat "$STATE_FILE" 2>/dev/null || echo up)"
 if curl -fsS --max-time 10 "$URL" >/dev/null 2>&1; then

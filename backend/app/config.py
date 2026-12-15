@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     DB_PORT: int = 3306
     DB_NAME: str = "clubit"
     DATABASE_URL: str | None = None  # 직접 지정하면 위 DB_* 대신 사용 (테스트·배포용)
+    DB_CONNECT_TIMEOUT: int = 3  # DB 연결 시도 최대 대기(초). 장애 때 요청이 오래 붙잡히지 않게
+    HEALTH_DB_TIMEOUT: float = 2.0  # /health 의 DB 확인 최대 대기(초). 넘으면 바로 503
 
     # --- 로그인 토큰 ---
     JWT_SECRET: str = "change-me"
