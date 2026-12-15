@@ -326,6 +326,39 @@ class AiStatus(BaseModel):
     remaining_today: int
 
 
+# ---------- AI 동아리 추천 (RAG) ----------
+class RecommendRequest(BaseModel):
+    query: str = Field("", max_length=300)  # 하고 싶은 활동 (자유 입력)
+    categories: list[str] = Field(default_factory=list, max_length=10)  # 관심 분야 (선택)
+    mood: str | None = None  # 앱 예전 버전 호환용 (현재 쓰지 않음)
+    recruiting_only: bool = False
+
+
+class RecommendEvidence(BaseModel):
+    type: Literal["club", "post"]  # club = 동아리 소개, post = 공개 게시물
+    title: str
+    snippet: str  # 원문에서 그대로 가져온 근거 문장
+    post_id: int | None = None
+
+
+class RecommendItem(BaseModel):
+    club_id: int
+    reason: str
+    evidence: list[RecommendEvidence] = []
+
+
+class RecommendResponse(BaseModel):
+    items: list[RecommendItem]  # 최대 3개, 비어 있으면 맞는 동아리 없음
+    remaining_today: int
+    is_mock: bool = False  # LLM 없이 검색 결과만으로 만든 결과인지
+
+
+class RecommendStatus(BaseModel):
+    enabled: bool
+    daily_limit: int
+    remaining_today: int
+
+
 # ---------- 관리자: OFFICER(동아리 등록 권한) 관리 ----------
 class RoleUpdate(BaseModel):
     role: Literal["STUDENT", "OFFICER"]  # OFFICER 지정 / STUDENT로 회수
