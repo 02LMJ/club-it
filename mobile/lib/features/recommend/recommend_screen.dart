@@ -28,12 +28,6 @@ class RecommendScreen extends StatefulWidget {
 }
 
 class _RecommendScreenState extends State<RecommendScreen> {
-  static const _examples = [
-    '밴드는 처음인데 괜찮은 곳',
-    '개발 대회에 나가 보고 싶어요',
-    '주말에 가볍게 운동하고 싶어요',
-  ];
-
   final _query = TextEditingController();
   final _categories = <String>{};
   bool _recruitingOnly = false;
@@ -164,23 +158,7 @@ class _RecommendScreenState extends State<RecommendScreen> {
             maxLength: 200,
             onChanged: (_) => setState(() {}),
           ),
-          Wrap(
-            spacing: AppSizes.gapS,
-            runSpacing: AppSizes.gapS,
-            children: [
-              for (final example in _examples)
-                ActionChip(
-                  label: Text(example),
-                  labelStyle: AppTextStyles.caption
-                      .copyWith(color: AppColors.textSecondary),
-                  backgroundColor: AppColors.tagBackground,
-                  side: BorderSide.none,
-                  shape: const StadiumBorder(),
-                  onPressed: () => setState(() => _query.text = example),
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSizes.gapXL),
+          const SizedBox(height: AppSizes.gapL),
           Text('관심 분야 (선택)', style: AppTextStyles.label),
           const SizedBox(height: AppSizes.gapS),
           Wrap(

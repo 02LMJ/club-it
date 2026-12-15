@@ -1,4 +1,4 @@
-"""LLM 기반 콘텐츠 작성 보조: 제목추천 / 본문초안 / 문장개선 / 요약.
+"""LLM 기능: 콘텐츠 작성 보조(제목추천 / 본문초안 / 문장개선 / 요약) + AI 동아리 추천(RAG, 아래쪽).
 
 사용 조건
 - 서버 설정 AI_ENABLED=true 일 때만 동작 (false면 503, 앱은 /ai/status 를 보고 버튼을 숨김)
@@ -15,9 +15,14 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
+import logging
+
+from app import recommend as rag
+from app.monitoring import log_event
 from app.llm import LLMError, generate
 from app.models import AiRequestLog, Membership, User
-from app.schemas import POST_TYPE_LABELS, AiStatus, AssistRequest, AssistResponse
+from app.schemas import (POST_TYPE_LABELS, AiStatus, AssistRequest, AssistResponse, RecommendItem,
+                         RecommendRequest, RecommendResponse, RecommendStatus)
 from app.security import get_club_or_404, get_current_user, is_officer
 
 router = APIRouter(prefix="/ai", tags=["LLM 작성보조"])
@@ -80,11 +85,17 @@ def _is_any_officer(db: Session, user: User) -> bool:
     ) is not None
 
 
-def _used_today(db: Session, user_id: int) -> int:
+RECOMMEND_TASK = "recommend"
+
+
+def _used_today(db: Session, user_id: int, recommend: bool = False) -> int:
+    """오늘 성공한 호출 수. 작성보조와 동아리 추천은 횟수를 따로 셈"""
     start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    task_filter = AiRequestLog.task == RECOMMEND_TASK if recommend else AiRequestLog.task != RECOMMEND_TASK
     return db.scalar(
         select(func.count()).select_from(AiRequestLog).where(
-            AiRequestLog.user_id == user_id, AiRequestLog.success.is_(True), AiRequestLog.created_at >= start
+            AiRequestLog.user_id == user_id, AiRequestLog.success.is_(True), AiRequestLog.created_at >= start,
+            task_filter,
         )
     ) or 0
 
@@ -144,3 +155,67 @@ def assist(req: AssistRequest, db: Session = Depends(get_db), user: User = Depen
         ][:5]
     return AssistResponse(task=req.task, result=text, suggestions=suggestions, provider=settings.LLM_PROVIDER,
                           remaining_today=max(0, settings.AI_DAILY_LIMIT - used - 1))
+
+
+# ---------- AI 동아리 추천 (RAG) ----------
+# 모든 로그인 사용자가 쓸 수 있음. 하루 RECOMMEND_DAILY_LIMIT 회 (작성보조 횟수와 따로 셈)
+# 검색·검증 로직은 app/recommend.py
+
+
+@router.get("/recommend/status", response_model=RecommendStatus)
+def recommend_status(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """앱 AI 추천 탭: enabled=false면 '준비 중' 표시"""
+    limit = settings.RECOMMEND_DAILY_LIMIT
+    return RecommendStatus(
+        enabled=settings.AI_ENABLED,
+        daily_limit=limit,
+        remaining_today=max(0, limit - _used_today(db, user.user_id, recommend=True)),
+    )
+
+
+@router.post("/recommend", response_model=RecommendResponse)
+def recommend(req: RecommendRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    if not settings.AI_ENABLED:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "AI 기능이 꺼져 있습니다.")
+    categories = [c.strip() for c in req.categories if c.strip()]
+    if not req.query.strip() and not categories:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "하고 싶은 활동이나 관심 분야를 입력해주세요.")
+    limit = settings.RECOMMEND_DAILY_LIMIT
+    used = _used_today(db, user.user_id, recommend=True)
+    if used >= limit:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
+                            f"오늘 추천 횟수({limit}회)를 모두 썼습니다. 내일 다시 이용해 주세요.")
+
+    # 1) 검색: 맞는 후보가 없으면 LLM을 부르지 않음 (횟수도 안 셈)
+    cands = rag.retrieve(db, req.query, categories, req.recruiting_only)
+    if not cands:
+        return RecommendResponse(items=[], remaining_today=limit - used, is_mock=settings.LLM_PROVIDER == "mock")
+
+    def log(success: bool) -> None:
+        db.add(AiRequestLog(user_id=user.user_id, club_id=None, task=RECOMMEND_TASK,
+                            success=success, created_at=datetime.now()))
+        db.commit()
+
+    # 2) 생성 + 3) 검증. mock이거나 LLM이 실패·형식 오류면 검색 결과로 대체 (앱에는 '키워드 결과' 안내)
+    items: list[dict] | None = None
+    llm_failed = False
+    if settings.LLM_PROVIDER != "mock":
+        try:
+            raw = generate(rag.SYSTEM, rag.build_prompt(req.query, categories, req.recruiting_only, cands),
+                           max_tokens=2000)
+            items = rag.parse_and_validate(raw, cands)
+            if items is None:  # 응답 형식이 깨짐 → 서버 로그에 앞부분을 남겨 원인 확인
+                log_event(logging.WARNING, event="recommend_parse_failed", raw=raw[:600])
+        except LLMError as e:
+            llm_failed = True
+            log_event(logging.WARNING, event="recommend_llm_failed", error=str(e))
+    is_mock = items is None
+    if items is None:
+        items = rag.fallback_items(cands)
+    # LLM 호출이 실패한 경우만 횟수에서 빼 줌 (mock·대체 결과도 추천을 받은 것이므로 셈)
+    log(not llm_failed)
+    if not llm_failed:
+        used += 1
+    return RecommendResponse(items=[RecommendItem(**it) for it in items],
+                             remaining_today=max(0, limit - used), is_mock=is_mock)
+

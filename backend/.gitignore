@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 .env
 *.db
+
+# 시연용 가상 동아리 표시 이름 (로컬 전용, 커밋 금지)
+seed_demo_names.local.json

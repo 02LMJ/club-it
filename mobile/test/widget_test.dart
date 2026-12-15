@@ -1018,7 +1018,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('예시 문장으로 추천받으면 추천 이유와 근거가 보인다', (tester) async {
+    testWidgets('입력하고 추천받으면 추천 이유와 근거가 보인다', (tester) async {
       await pumpApp(tester);
       await openRecommendTab(tester);
 
@@ -1028,8 +1028,7 @@ void main() {
       expect(tester.widget<FilledButton>(button).onPressed, isNull);
       expect(find.text('오늘 5/5회 남음'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('밴드는 처음인데 괜찮은 곳'));
-      await tester.tap(find.text('밴드는 처음인데 괜찮은 곳'));
+      await tester.enterText(find.byType(TextFormField), '밴드는 처음인데 괜찮은 곳');
       await tester.pumpAndSettle();
       await submit(tester);
 
