@@ -43,12 +43,31 @@ class ApiClubRepository implements ClubRepository {
 
   /// 로그인 토큰이 함께 가므로 응답에 is_favorite, my_status가 채워진다.
   /// 검색·필터는 받아온 목록에서 앱이 바로 처리 (타이핑할 때마다 요청하지 않도록)
+  /// 서버는 한 번에 최대 100개씩 주므로, 덜 찬 페이지가 올 때까지 이어서 받는다
+  /// (예전엔 100개에서 끊겨 101번째 동아리부터 안 보였음)
   @override
   Future<List<Club>> fetchClubs() async {
-    final data = await _api.get('/clubs', query: {'limit': '100'});
-    return (data as List)
-        .map((e) => Club.fromJson(e as Map<String, dynamic>))
-        .toList();
+    final rows = await _fetchAllPages('/clubs', pageSize: 100, maxPages: 10);
+    return rows.map((e) => Club.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  /// skip/limit 페이지를 차례로 받아 이어 붙임. [maxPages]로 무한 반복 방지
+  Future<List<dynamic>> _fetchAllPages(
+    String path, {
+    required int pageSize,
+    required int maxPages,
+  }) async {
+    final all = <dynamic>[];
+    for (var page = 0; page < maxPages; page++) {
+      final data = await _api.get(path, query: {
+        'limit': '$pageSize',
+        'skip': '${page * pageSize}',
+      });
+      final rows = data as List;
+      all.addAll(rows);
+      if (rows.length < pageSize) break;
+    }
+    return all;
   }
 
   @override
@@ -59,10 +78,10 @@ class ApiClubRepository implements ClubRepository {
 
   @override
   Future<List<Post>> fetchPosts(int clubId) async {
-    final data = await _api.get('/clubs/$clubId/posts', query: {'limit': '50'});
-    return (data as List)
-        .map((e) => Post.fromJson(e as Map<String, dynamic>))
-        .toList();
+    // 최신순 최대 300개 (100개씩 3번)
+    final rows = await _fetchAllPages('/clubs/$clubId/posts',
+        pageSize: 100, maxPages: 3);
+    return rows.map((e) => Post.fromJson(e as Map<String, dynamic>)).toList();
   }
 
   @override

@@ -80,4 +80,8 @@ def world(db):
 
 
 def auth(user_id: int) -> dict:
-    return {"Authorization": f"Bearer {create_access_token(user_id)}"}
+    """그 사용자의 '지금' 토큰 버전으로 토큰을 만듦 (비밀번호를 바꾼 뒤에도 새로 로그인한 것처럼 동작)"""
+    with TestingSession() as s:
+        u = s.get(User, user_id)
+        ver = (u.token_version or 0) if u else 0
+    return {"Authorization": f"Bearer {create_access_token(user_id, ver)}"}

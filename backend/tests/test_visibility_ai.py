@@ -20,7 +20,7 @@ def test_members_post_hidden_in_list_for_outsiders(client, world):
         rows = {p["visibility"]: p for p in client.get(url, headers=headers).json()}
         assert rows["PUBLIC"]["locked"] is False and rows["PUBLIC"]["title"] == "공개 모집글"
         assert rows["MEMBERS"]["locked"] is True
-        assert rows["MEMBERS"]["title"] == "부원 전용 게시물입니다" and rows["MEMBERS"]["content"] == ""
+        assert rows["MEMBERS"]["title"] == "부원 전용 게시물이에요" and rows["MEMBERS"]["content"] == ""
     for who in ("member", "officer", "admin"):
         rows = {p["visibility"]: p for p in client.get(url, headers=auth(world[who])).json()}
         assert rows["MEMBERS"]["locked"] is False and rows["MEMBERS"]["title"] == "회비 안내"
@@ -34,7 +34,7 @@ def test_members_post_detail_and_comments(client, world):
     assert client.get(f"/posts/{pid}", headers=auth(world["admin"])).status_code == 200
     assert client.get(f"/posts/{pid}/comments", headers=auth(world["s1"])).status_code == 403
     assert client.post(f"/posts/{pid}/comments", headers=auth(world["s1"]), json={"content": "저도요"}).status_code == 403
-    r = client.post(f"/posts/{pid}/comments", headers=auth(world["member"]), json={"content": "확인했습니다"})
+    r = client.post(f"/posts/{pid}/comments", headers=auth(world["member"]), json={"content": "확인했어요"})
     assert r.status_code == 201
     assert len(client.get(f"/posts/{pid}/comments", headers=auth(world["member"])).json()) == 1
 
@@ -191,9 +191,9 @@ def test_draft_prompt_lists_required_items():
 def test_clean_removes_echoed_instructions():
     from app.routers.ai import _clean
 
-    raw = "소개 문단 2~3개를 쓰고, 빈 줄 후 항목을 채운다. 마크다운 기호 없이.\n\nCATS는 학술 동아리입니다.\n\n모집 기간: (입력 필요)"
-    assert _clean(raw) == "CATS는 학술 동아리입니다.\n\n모집 기간: (입력 필요)"
-    normal = "CATS는 학술 동아리입니다.\n\n회비: 1만원"
+    raw = "소개 문단 2~3개를 쓰고, 빈 줄 후 항목을 채운다. 마크다운 기호 없이.\n\nCATS는 학술 동아리예요.\n\n모집 기간: (입력 필요)"
+    assert _clean(raw) == "CATS는 학술 동아리예요.\n\n모집 기간: (입력 필요)"
+    normal = "CATS는 학술 동아리예요.\n\n회비: 1만원"
     assert _clean(normal) == normal
 
 

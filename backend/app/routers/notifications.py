@@ -39,7 +39,7 @@ def unread_count(db: Session = Depends(get_db), user: User = Depends(get_current
 def mark_read(notification_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     n = db.get(Notification, notification_id)
     if n is None or n.user_id != user.user_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "알림을 찾을 수 없습니다.")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "알림을 찾을 수 없어요.")
     n.is_read = True
     db.commit()
     db.refresh(n)

@@ -89,7 +89,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       setState(() {
         switch (e.statusCode) {
           case 401:
-            _currentError = '현재 비밀번호가 올바르지 않습니다.';
+            _currentError = '현재 비밀번호가 올바르지 않아요.';
           case 400 || 422:
             _nextError = e.message;
           default:

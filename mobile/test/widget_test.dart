@@ -34,9 +34,12 @@ class FakeAuthRepository implements AuthRepository {
     if (email == validEmail && password == validPassword) return 'fake-token';
     throw const ApiException(
       statusCode: 401,
-      message: '이메일 또는 비밀번호가 올바르지 않습니다.',
+      message: '이메일 또는 비밀번호가 올바르지 않아요.',
     );
   }
+
+  @override
+  Future<void> requestSignupCode(String email) async {}
 
   @override
   Future<void> signup({
@@ -44,9 +47,10 @@ class FakeAuthRepository implements AuthRepository {
     required String email,
     required String password,
     required String studentNo,
+    String? code,
   }) async {
     if (studentNo == takenStudentNo) {
-      throw const ApiException(statusCode: 409, message: '이미 가입된 학번입니다.');
+      throw const ApiException(statusCode: 409, message: '이미 가입된 학번이에요.');
     }
   }
 
@@ -57,20 +61,21 @@ class FakeAuthRepository implements AuthRepository {
   Future<void> deleteAccount(String password) async {
     if (password != validPassword) {
       throw const ApiException(
-          statusCode: 401, message: '비밀번호가 올바르지 않습니다.');
+          statusCode: 401, message: '비밀번호가 올바르지 않아요.');
     }
   }
 
   @override
-  Future<void> changePassword({
+  Future<String?> changePassword({
     required String currentPassword,
     required String newPassword,
   }) async {
     if (currentPassword != validPassword) {
       throw const ApiException(
-          statusCode: 401, message: '현재 비밀번호가 올바르지 않습니다.');
+          statusCode: 401, message: '현재 비밀번호가 올바르지 않아요.');
     }
     mustChange = false;
+    return 'fake-token-2';
   }
 
   /// true면 임시 비밀번호로 로그인한 계정처럼 (비밀번호 변경 화면으로 강제 이동)
@@ -153,7 +158,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '로그인'));
     await tester.pumpAndSettle();
 
-    expect(find.text('이메일 또는 비밀번호가 올바르지 않습니다.'), findsOneWidget);
+    expect(find.text('이메일 또는 비밀번호가 올바르지 않아요.'), findsOneWidget);
   });
 
   testWidgets('로그인에 성공하면 동아리 목록으로 이동한다', (tester) async {
@@ -231,7 +236,7 @@ void main() {
     expect(find.text('학생1'), findsOneWidget); // 로그인 정보 자동 입력
 
     // 신청하기 → 확인 창 → 신청
-    await tester.enterText(find.byType(TextFormField), '열심히 하겠습니다!');
+    await tester.enterText(find.byType(TextFormField), '열심히 하겠어요!');
     await tester.tap(find.widgetWithText(FilledButton, '신청하기'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, '신청'));
@@ -355,7 +360,7 @@ void main() {
 
     // 목록: 새 게시물 알림(안 읽음) + 가입 승인 알림(읽음)
     expect(find.text('[CATS] 새 공지사항: 이번 주 스터디 공지'), findsOneWidget);
-    expect(find.text('[IPSE] 가입 신청이 승인되었습니다.'), findsOneWidget);
+    expect(find.text('[IPSE] 가입 신청이 승인됐어요.'), findsOneWidget);
     expect(find.byKey(const ValueKey('unread-dot')), findsOneWidget);
 
     // 게시물 알림을 누르면 게시물 상세로 이동
@@ -485,7 +490,7 @@ void main() {
     await tester.tap(find.text('제목 추천'));
     await tester.pumpAndSettle();
     expect(find.textContaining('예시 응답 모드'), findsOneWidget);
-    await tester.tap(find.text('함께할 신입 부원을 모집합니다'));
+    await tester.tap(find.text('함께할 신입 부원을 모집해요'));
     await tester.pumpAndSettle();
     // 한 번 썼으니 남은 횟수 1 줄어듦
     expect(find.text('오늘 19/20회 남음'), findsOneWidget);
@@ -493,7 +498,7 @@ void main() {
       tester.widget<TextFormField>(find.byType(TextFormField).at(0))
           .controller!
           .text,
-      '함께할 신입 부원을 모집합니다',
+      '함께할 신입 부원을 모집해요',
     );
 
     // 문장 다듬기 → 결과 확인 → 본문 교체
@@ -547,7 +552,7 @@ void main() {
 
     await tester.enterText(
         find.widgetWithText(TextField, '거절 사유를 입력해주세요.'),
-        '이번 학기 모집 정원이 마감되었습니다.');
+        '이번 학기 모집 정원이 마감됐어요.');
     await tester.tap(find.widgetWithText(FilledButton, '거절하기'));
     await tester.pumpAndSettle();
 
@@ -635,7 +640,7 @@ void main() {
     await tester.ensureVisible(find.byType(SwitchListTile));
     await tester.tap(find.byType(SwitchListTile));
     await tester.pumpAndSettle();
-    expect(find.textContaining('모집 기간이 아닙니다'), findsOneWidget);
+    expect(find.textContaining('모집 기간이 아니에요'), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, '저장'));
     await tester.pumpAndSettle();
     expect(find.text('동아리 정보를 수정했어요.'), findsOneWidget);
@@ -867,7 +872,7 @@ void main() {
                 postType: 'NOTICE',
                 titleController: TextEditingController(),
                 contentController:
-                    TextEditingController(text: '신입 부원 모집합니다'),
+                    TextEditingController(text: '신입 부원 모집해요'),
               ),
             ),
           ),
@@ -927,7 +932,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, '탈퇴'));
     await tester.pumpAndSettle();
-    expect(find.text('비밀번호가 올바르지 않습니다.'), findsOneWidget);
+    expect(find.text('비밀번호가 올바르지 않아요.'), findsOneWidget);
     expect(find.text('탈퇴하기 전에 확인해 주세요'), findsOneWidget);
 
     // 맞는 비밀번호 → 탈퇴 → 시작 화면
@@ -949,8 +954,11 @@ void main() {
     await tester.enterText(field(0), '새학생');
     await tester.enterText(field(1), '20240400'); // 8자리
     await tester.enterText(field(2), 'new@cbnu.ac.kr');
-    await tester.enterText(field(3), 'password1');
+    await tester.enterText(field(3), '123456'); // 메일로 받은 인증 코드
     await tester.enterText(field(4), 'password1');
+    await tester.enterText(field(5), 'password1');
+    await tester.ensureVisible(find.byType(Checkbox));
+    await tester.tap(find.byType(Checkbox)); // [필수] 개인정보 동의
 
     final button = find.widgetWithText(FilledButton, '가입하기');
     await tester.ensureVisible(button);
@@ -963,7 +971,7 @@ void main() {
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(find.text('학번은 숫자 10자리로 입력해주세요.'), findsNothing);
-    expect(find.text('이미 가입된 학번입니다.'), findsOneWidget);
+    expect(find.text('이미 가입된 학번이에요.'), findsOneWidget);
   });
 
   testWidgets('즐겨찾기한 동아리만 새 글 알림을 켜고 끌 수 있다', (tester) async {
@@ -1007,7 +1015,7 @@ void main() {
           loginField(1), FakeAuthRepository.validPassword);
       await tester.tap(find.widgetWithText(FilledButton, '로그인'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('AI 추천'));
+      await tester.tap(find.text('추천'));
       await tester.pumpAndSettle();
     }
 
@@ -1095,7 +1103,7 @@ void main() {
 
       // 틀린 현재 비밀번호 → 입력칸 안내, 로그인 유지
       await fillAndSubmit(tester, 'wrong-password');
-      expect(find.text('현재 비밀번호가 올바르지 않습니다.'), findsOneWidget);
+      expect(find.text('현재 비밀번호가 올바르지 않아요.'), findsOneWidget);
 
       // 맞는 비밀번호 → 안내 후 마이로 돌아옴
       await fillAndSubmit(tester, FakeAuthRepository.validPassword);
@@ -1116,7 +1124,7 @@ void main() {
           button: '새 비밀번호 저장');
       expect(find.text('비밀번호를 변경했어요. 새 비밀번호로 로그인해 주세요.'),
           findsOneWidget);
-      expect(find.text('다시 만나서 반가워요'), findsOneWidget); // 로그인 화면
+      expect(find.text('Club-it 로그인'), findsOneWidget); // 로그인 화면
     });
 
     testWidgets('비밀번호 찾기: 임시 비밀번호 확인 → 새 비밀번호 → 다시 로그인',
@@ -1132,7 +1140,7 @@ void main() {
       await tester.enterText(fields.at(1), 'wrong-temp');
       await tester.tap(find.widgetWithText(FilledButton, '확인'));
       await tester.pumpAndSettle();
-      expect(find.text('이메일 또는 임시 비밀번호가 올바르지 않습니다.'), findsOneWidget);
+      expect(find.text('이메일 또는 임시 비밀번호가 올바르지 않아요.'), findsOneWidget);
 
       // 맞으면 새 비밀번호 설정 화면 (임시 비밀번호는 다시 묻지 않음)
       await tester.enterText(fields.at(1), FakeAuthRepository.validPassword);
@@ -1148,7 +1156,7 @@ void main() {
       await tester.tap(save);
       await tester.pumpAndSettle();
       // 바로 로그인되지 않고 로그인 화면으로
-      expect(find.text('다시 만나서 반가워요'), findsOneWidget);
+      expect(find.text('Club-it 로그인'), findsOneWidget);
       expect(find.textContaining('어떤 동아리를'), findsNothing);
     });
 

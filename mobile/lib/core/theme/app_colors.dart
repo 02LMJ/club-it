@@ -13,7 +13,7 @@ class AppColors {
   static const primaryLight = Color(0xFFECE6DE);
 
   /// 캐러멜: 로고 점, 즐겨찾기 별 등 포인트
-  static const accent = Color(0xFFB0703A);
+  static const accent = Color(0xFF9A5F2E); // 흰 배경 글자 대비 5.1:1 (예전 #B0703A 4.0:1)
 
   // 배경
   static const background = Color(0xFFF7F3ED); // 아이보리 (홈 등 기본 배경)
@@ -29,13 +29,13 @@ class AppColors {
   // 글자
   static const textPrimary = Color(0xFF1F1D1A);
   static const textSecondary = Color(0xFF6B6660);
-  static const textHint = Color(0xFFA39E97);
+  static const textHint = Color(0xFF77716A); // 입력창 안내 글자, 대비 4.4~4.8:1 (예전 #A39E97 2.4:1)
 
   // 상태
   static const favorite = accent;
   static const recruiting = Color(0xFFFFFEFA); // '모집 중' 글자 (차콜 배경 위)
   static const recruitingBackground = primary;
-  static const closed = Color(0xFF8E8A84); // '모집 마감' 글자
+  static const closed = Color(0xFF6F6A64); // '모집 마감' 글자 (대비 4.6:1, 예전 #8E8A84 3.4:1)
   static const closedBackground = tagBackground;
   static const error = Color(0xFFD1463E);
 }

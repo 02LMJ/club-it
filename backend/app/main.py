@@ -15,7 +15,7 @@ from sqlalchemy import text
 from app import database
 from app.config import settings
 from app.monitoring import log_event, send_alert, setup_monitoring
-from app.routers import admin, ai, auth, club_requests, clubs, favorites, invites, memberships, notifications, posts
+from app.routers import admin, ai, auth, club_requests, clubs, favorites, invites, memberships, notifications, posts, reports
 
 settings.check_production()
 
@@ -31,16 +31,17 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[o.strip() for o in settings.CORS_ORIGINS.split(",")],
+    allow_origins=settings.cors_origins or ["*"],
     allow_methods=["*"],
     allow_headers=["*"],
     expose_headers=["X-Request-ID"],
 )
 setup_monitoring(app)
 
-for r in (auth, invites, clubs, memberships, posts, favorites, notifications, ai, admin, club_requests):
+for r in (auth, invites, clubs, memberships, posts, favorites, notifications, ai, admin, club_requests, reports):
     app.include_router(r.router)
 app.include_router(club_requests.admin_router)
+app.include_router(reports.admin_router)
 
 
 @app.get("/", tags=["상태확인"])

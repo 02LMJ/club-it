@@ -1,4 +1,5 @@
 import '../../core/network/api_client.dart';
+import '../../core/network/api_exception.dart';
 import '../mock/mock_clubs.dart';
 import '../models/comment.dart';
 import '../models/post.dart';
@@ -35,6 +36,14 @@ abstract class PostRepository {
   Future<Comment> updateComment(int commentId, String content);
 
   Future<void> deleteComment(int commentId);
+
+  /// 게시물·댓글 신고 (POST /reports). [targetType]: 'POST' 또는 'COMMENT'
+  /// 409 이미 신고함 / 400 내 글 / 404 볼 수 없는 글
+  Future<void> report({
+    required String targetType,
+    required int targetId,
+    required String reason,
+  });
 }
 
 /// 실제 서버(FastAPI)와 통신하는 구현
@@ -116,6 +125,19 @@ class ApiPostRepository implements PostRepository {
   @override
   Future<void> deleteComment(int commentId) async {
     await _api.delete('/comments/$commentId');
+  }
+
+  @override
+  Future<void> report({
+    required String targetType,
+    required int targetId,
+    required String reason,
+  }) async {
+    await _api.post('/reports', body: {
+      'target_type': targetType,
+      'target_id': targetId,
+      'reason': reason,
+    });
   }
 }
 
@@ -239,5 +261,20 @@ class MockPostRepository implements PostRepository {
   @override
   Future<void> deleteComment(int commentId) async {
     _comments.removeWhere((c) => c.id == commentId);
+  }
+
+  /// 가짜 구현: 같은 대상을 두 번 신고하면 서버처럼 409
+  final _reported = <String>{};
+
+  @override
+  Future<void> report({
+    required String targetType,
+    required int targetId,
+    required String reason,
+  }) async {
+    if (!_reported.add('$targetType:$targetId')) {
+      throw const ApiException(
+          statusCode: 409, message: '이미 신고한 글이나 댓글이에요. 관리자가 확인 중이에요.');
+    }
   }
 }

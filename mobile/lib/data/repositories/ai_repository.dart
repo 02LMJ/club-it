@@ -152,22 +152,22 @@ class MockAiRepository implements AiRepository {
     if (_remaining <= 0) {
       throw ApiException(
         statusCode: 429,
-        message: '오늘 AI 사용 횟수($dailyLimit회)를 모두 썼습니다. 내일 다시 이용해 주세요.',
+        message: '오늘 AI 사용 횟수($dailyLimit회)를 모두 썼어요. 내일 다시 이용해 주세요.',
       );
     }
     final remaining = --_remaining;
     return switch (task) {
       AiTask.title => AiResult(
           text: '',
-          suggestions: const ['함께할 신입 부원을 모집합니다', '초보도 환영! 신입 모집 안내'],
+          suggestions: const ['함께할 신입 부원을 모집해요', '초보도 환영! 신입 모집 안내'],
           remainingToday: remaining,
         ),
       AiTask.draft => AiResult(
-          text: '[예시 초안] 신입 부원을 모집합니다.', remainingToday: remaining),
+          text: '[예시 초안] 신입 부원을 모집해요.', remainingToday: remaining),
       AiTask.improve =>
         AiResult(text: '[다듬은 글] $text', remainingToday: remaining),
       AiTask.summary => AiResult(
-          text: '[예시 요약] 신입 부원 모집 안내입니다.', remainingToday: remaining),
+          text: '[예시 요약] 신입 부원 모집 안내예요.', remainingToday: remaining),
     };
   }
 }

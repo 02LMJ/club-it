@@ -47,7 +47,7 @@ def test_officer_sees_applicant_student_no(client, world, db):
     u = db.get(User, world["s1"])
     u.student_no = "2024040001"
     db.commit()
-    client.post(f"/clubs/{world['club']}/join", headers=auth(world["s1"]), json={"message": "지원합니다"})
+    client.post(f"/clubs/{world['club']}/join", headers=auth(world["s1"]), json={"message": "지원해요"})
     apps = client.get(f"/clubs/{world['club']}/applications", headers=auth(world["officer"])).json()
     assert apps[0]["user_student_no"] == "2024040001"
 

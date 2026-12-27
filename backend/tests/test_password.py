@@ -13,7 +13,7 @@ def _change(client, uid, cur, new):
 
 
 def test_change_password(client, world):
-    assert _change(client, world["member"], "test1234", "newpass1234").status_code == 204
+    assert _change(client, world["member"], "test1234", "newpass1234").status_code == 200
     assert _login(client, "member@cbnu.ac.kr", "test1234").status_code == 401
     assert _login(client, "member@cbnu.ac.kr", "newpass1234").status_code == 200
 
@@ -44,7 +44,7 @@ def test_admin_temp_password_flow(client, world):
     me = client.get("/auth/me", headers=auth(world["member"])).json()
     assert me["must_change_password"] is True
     # 새 비밀번호로 바꾸면 표시가 사라짐
-    assert _change(client, world["member"], temp, "mynewpass99").status_code == 204
+    assert _change(client, world["member"], temp, "mynewpass99").status_code == 200
     assert client.get("/auth/me", headers=auth(world["member"])).json()["must_change_password"] is False
 
 

@@ -8,7 +8,7 @@ class Validators {
   static String? email(String? value) {
     final v = value?.trim() ?? '';
     if (v.isEmpty) return '이메일을 입력해주세요.';
-    if (!_emailPattern.hasMatch(v)) return '이메일 형식이 올바르지 않습니다.';
+    if (!_emailPattern.hasMatch(v)) return '이메일 형식이 올바르지 않아요.';
     return null;
   }
 
@@ -22,15 +22,15 @@ class Validators {
   static String? newPassword(String? value) {
     final v = value ?? '';
     if (v.isEmpty) return '비밀번호를 입력해주세요.';
-    if (v.length < 8) return '비밀번호는 8자 이상이어야 합니다.';
-    if (v.length > 64) return '비밀번호는 64자 이하여야 합니다.';
+    if (v.length < 8) return '비밀번호는 8자 이상이어야 해요.';
+    if (v.length > 64) return '비밀번호는 64자 이하여야 해요.';
     return null;
   }
 
   static String? Function(String?) confirmPassword(String Function() original) {
     return (value) {
       if (value == null || value.isEmpty) return '비밀번호를 한 번 더 입력해주세요.';
-      if (value != original()) return '비밀번호가 일치하지 않습니다.';
+      if (value != original()) return '비밀번호가 일치하지 않아요.';
       return null;
     };
   }
@@ -46,7 +46,7 @@ class Validators {
   static String? name(String? value) {
     final v = value?.trim() ?? '';
     if (v.isEmpty) return '이름을 입력해주세요.';
-    if (v.length > 50) return '이름은 50자 이하여야 합니다.';
+    if (v.length > 50) return '이름은 50자 이하여야 해요.';
     return null;
   }
 }

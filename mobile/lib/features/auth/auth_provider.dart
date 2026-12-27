@@ -76,18 +76,24 @@ class AuthProvider extends ChangeNotifier {
     if (!mustChangePassword) _tempPassword = null;
   }
 
+  /// 가입 인증 코드 메일 요청. 실패하면 [ApiException]
+  Future<void> requestSignupCode(String email) =>
+      _repository.requestSignupCode(email.trim());
+
   /// 회원가입 후 바로 로그인까지 진행
   Future<void> signup({
     required String name,
     required String email,
     required String password,
     required String studentNo,
+    String? code,
   }) async {
     await _repository.signup(
       name: name.trim(),
       email: email.trim(),
       password: password,
       studentNo: studentNo.trim(),
+      code: code?.trim(),
     );
     await login(email: email, password: password);
   }
@@ -117,10 +123,12 @@ class AuthProvider extends ChangeNotifier {
     required String currentPassword,
     required String newPassword,
   }) async {
-    await _repository.changePassword(
+    final newToken = await _repository.changePassword(
       currentPassword: currentPassword,
       newPassword: newPassword,
     );
+    // 서버가 예전 토큰을 무효로 만들었으므로 새 토큰으로 바꿔 둠 (안 하면 다음 요청에서 로그아웃됨)
+    if (newToken != null) await _tokenStorage.save(newToken);
     _tempPassword = null;
     if (mustChangePassword) await logout();
   }

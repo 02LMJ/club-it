@@ -34,7 +34,7 @@ class MockMembershipRepository implements MembershipRepository {
         status: 'PENDING',
         role: 'MEMBER',
         joinDate: DateTime(2026, 10, 29, 12, 0),
-        message: '봉사 활동에 관심이 많습니다.',
+        message: '봉사 활동에 관심이 많아요.',
       ),
       MyMembership(
         id: 2,

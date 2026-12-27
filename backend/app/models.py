@@ -37,6 +37,8 @@ class User(Base):
     student_no: Mapped[str | None] = mapped_column(String(20), unique=True, nullable=True)
     # [추가] 관리자가 임시 비밀번호를 발급하면 TRUE → 앱이 로그인 직후 비밀번호 변경 화면으로 보냄
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # [추가] 로그인 토큰 버전: 비밀번호 변경·임시 비밀번호 발급 때 +1 → 그 전에 발급된 토큰(다른 기기)은 모두 무효
+    token_version: Mapped[int] = mapped_column(default=0, server_default="0")
 
 
 class Club(Base):
@@ -170,3 +172,54 @@ class LoginFail(Base):
     fail_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     fail_key: Mapped[str] = mapped_column(String(255))
     failed_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class EmailCode(Base):
+    """[추가] 가입 이메일 인증 코드. 코드는 해시만 저장, 10분 뒤 만료, 5번 틀리면 그 코드는 못 씀.
+    가입에 성공하면 그 이메일의 코드를 모두 지움."""
+    __tablename__ = "email_code"
+    __table_args__ = (Index("idx_email_code_email", "email", "created_at"),)
+
+    code_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    email: Mapped[str] = mapped_column(String(100))
+    code_hash: Mapped[str] = mapped_column(String(64))
+    attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+REPORT_TARGETS = ("POST", "COMMENT")
+REPORT_STATUSES = ("OPEN", "DELETED", "DISMISSED")  # 접수 / 신고된 글 삭제함 / 문제없음으로 닫음
+
+
+class Report(Base):
+    """[추가] 게시물·댓글 신고. 같은 사람이 같은 대상을 두 번 신고할 수 없음.
+    관리자가 처리하면 같은 대상의 OPEN 신고가 한꺼번에 닫힘."""
+    __tablename__ = "report"
+    __table_args__ = (UniqueConstraint("reporter_id", "target_type", "target_id"),
+                      Index("idx_report_status", "status", "created_at"),
+                      Index("idx_report_target", "target_type", "target_id"))
+
+    report_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    reporter_id: Mapped[int] = mapped_column(ForeignKey("user.user_id", ondelete="CASCADE"))
+    target_type: Mapped[str] = mapped_column(String(20))
+    target_id: Mapped[int] = mapped_column()
+    reason: Mapped[str] = mapped_column(String(500))
+    status: Mapped[str] = mapped_column(String(20), default="OPEN", server_default="OPEN")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    processed_by: Mapped[int | None] = mapped_column(ForeignKey("user.user_id", ondelete="SET NULL"), nullable=True)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class AdminLog(Base):
+    """[추가] 관리자 작업 기록: 누가 언제 무엇을 했는지 (임시 비밀번호 발급, 권한 변경, 동아리 삭제, 신고 처리 등).
+    비밀번호 같은 비밀값은 남기지 않음."""
+    __tablename__ = "admin_log"
+    __table_args__ = (Index("idx_admin_log_created", "created_at"),)
+
+    log_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    admin_id: Mapped[int | None] = mapped_column(ForeignKey("user.user_id", ondelete="SET NULL"), nullable=True)
+    action: Mapped[str] = mapped_column(String(50))
+    target: Mapped[str] = mapped_column(String(100))
+    detail: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

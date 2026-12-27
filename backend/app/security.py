@@ -27,9 +27,34 @@ def verify_password(plain: str, hashed: str) -> bool:
         return False
 
 
-def create_access_token(user_id: int) -> str:
+def create_access_token(user_id: int, version: int = 0) -> str:
+    """ver: User.token_version. 비밀번호를 바꾸면 버전이 올라가서 예전 토큰은 거절됨"""
     expire = datetime.now(timezone.utc) + timedelta(minutes=settings.JWT_EXPIRE_MINUTES)
-    return jwt.encode({"sub": str(user_id), "exp": expire}, settings.JWT_SECRET, algorithm=ALGORITHM)
+    return jwt.encode({"sub": str(user_id), "ver": version, "exp": expire}, settings.JWT_SECRET, algorithm=ALGORITHM)
+
+
+def token_for(user: User) -> str:
+    return create_access_token(user.user_id, user.token_version or 0)
+
+
+def _user_from_token(db: Session, token: str) -> User | None:
+    """토큰이 맞고, 탈퇴하지 않았고, 비밀번호 변경 전에 발급된 토큰이 아니면 사용자. 아니면 None"""
+    try:
+        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[ALGORITHM])
+        user_id = int(payload["sub"])
+        version = int(payload.get("ver", 0))
+    except (jwt.PyJWTError, KeyError, ValueError, TypeError):
+        return None
+    user = db.get(User, user_id)
+    if user is None or user.email.endswith(DELETED_EMAIL_SUFFIX) or version != (user.token_version or 0):
+        return None
+    return user
+
+
+def like_pattern(q: str) -> str:
+    """검색어를 LIKE '%...%' 패턴으로. 사용자가 넣은 % _ 는 글자 그대로 찾도록 escape (escape 문자: \\)"""
+    q = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{q}%"
 
 
 DELETED_EMAIL_SUFFIX = "@deleted.invalid"  # 탈퇴한 계정 표시 (auth.delete_me 참고)
@@ -41,15 +66,10 @@ def get_current_user(
     db: Session = Depends(get_db),
 ) -> User:
     if cred is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "로그인이 필요합니다.")
-    try:
-        payload = jwt.decode(cred.credentials, settings.JWT_SECRET, algorithms=[ALGORITHM])
-        user_id = int(payload["sub"])
-    except (jwt.PyJWTError, KeyError, ValueError):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "토큰이 올바르지 않거나 만료되었습니다.")
-    user = db.get(User, user_id)
-    if user is None or user.email.endswith(DELETED_EMAIL_SUFFIX):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "존재하지 않는 사용자입니다.")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "로그인이 필요해요.")
+    user = _user_from_token(db, cred.credentials)
+    if user is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "로그인이 만료됐어요. 다시 로그인해 주세요.")
     request.state.user_id = user.user_id  # 요청 로그에 남김
     return user
 
@@ -62,12 +82,8 @@ def get_optional_user(
     """로그인 안 해도 되는 API에서, 토큰이 있으면 사용자 정보를 함께 쓰기 위함 (잘못된 토큰은 무시)"""
     if cred is None:
         return None
-    try:
-        payload = jwt.decode(cred.credentials, settings.JWT_SECRET, algorithms=[ALGORITHM])
-        user = db.get(User, int(payload["sub"]))
-    except (jwt.PyJWTError, KeyError, ValueError):
-        return None
-    if user is None or user.email.endswith(DELETED_EMAIL_SUFFIX):
+    user = _user_from_token(db, cred.credentials)
+    if user is None:
         return None
     request.state.user_id = user.user_id
     return user
@@ -75,7 +91,7 @@ def get_optional_user(
 
 def require_admin(user: User = Depends(get_current_user)) -> User:
     if user.role != "ADMIN":
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "시스템관리자만 가능합니다.")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "시스템관리자만 가능해요.")
     return user
 
 
@@ -83,7 +99,7 @@ def require_admin(user: User = Depends(get_current_user)) -> User:
 def get_club_or_404(db: Session, club_id: int) -> Club:
     club = db.get(Club, club_id)
     if club is None or club.is_deleted:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "동아리를 찾을 수 없습니다.")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "동아리를 찾을 수 없어요.")
     return club
 
 
@@ -117,10 +133,10 @@ def lock_club(db: Session, club_id: int) -> Club:
     (MySQL에서 동작, 테스트용 SQLite에서는 잠금 없이 그냥 조회)"""
     club = db.scalar(select(Club).where(Club.club_id == club_id).with_for_update())
     if club is None or club.is_deleted:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "동아리를 찾을 수 없습니다.")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "동아리를 찾을 수 없어요.")
     return club
 
 
 def require_officer(db: Session, user: User, club_id: int, *, allow_admin: bool = False) -> None:
     if not is_officer(db, user, club_id, allow_admin=allow_admin):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "동아리 임원만 가능합니다.")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "동아리 임원만 가능해요.")

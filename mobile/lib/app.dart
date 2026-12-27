@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/app_messenger.dart';
 import 'features/auth/auth_provider.dart';
 
 class ClubItApp extends StatefulWidget {
@@ -33,6 +34,7 @@ class _ClubItAppState extends State<ClubItApp> {
   Widget build(BuildContext context) {
     return MaterialApp.router(
       debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: appMessengerKey,
       title: 'Club-it',
       theme: AppTheme.light,
       scrollBehavior: const _AppScrollBehavior(),

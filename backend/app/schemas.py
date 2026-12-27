@@ -26,6 +26,12 @@ class UserCreate(BaseModel):
     password: str = Field(min_length=8, max_length=64)
     name: str = Field(min_length=1, max_length=50)
     student_no: str = Field(pattern=r"^\d{10}$", description="학번 10자리 숫자")
+    code: str | None = Field(default=None, pattern=r"^\d{6}$",
+                             description="메일로 받은 6자리 인증 코드 (운영 서버에서는 필수, POST /auth/signup/code 로 받음)")
+
+
+class SignupCodeRequest(BaseModel):
+    email: EmailStr = Field(max_length=100)
 
 
 class UserOut(ORM):
@@ -68,7 +74,7 @@ class Token(BaseModel):
 # ---------- 동아리 ----------
 class ClubCreate(BaseModel):
     club_name: str = Field(min_length=1, max_length=100)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=5000)
     category: str | None = Field(default=None, max_length=50)
     recruit_status: bool = False
 
@@ -76,7 +82,7 @@ class ClubCreate(BaseModel):
 class ClubUpdate(BaseModel):
     """동아리 수정: 보낸 필드만 바뀜 (PATCH)"""
     club_name: str | None = Field(default=None, min_length=1, max_length=100)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=5000)
     category: str | None = Field(default=None, max_length=50)
     recruit_status: bool | None = None
 
@@ -190,9 +196,9 @@ class ClubRequestCreate(BaseModel):
     @model_validator(mode="after")
     def _check_type(self):
         if self.request_type == "NEW_CLUB" and not (self.club_name and self.club_name.strip()):
-            raise ValueError("새 동아리 등록은 club_name이 필요합니다.")
+            raise ValueError("새 동아리 등록은 club_name이 필요해요.")
         if self.request_type == "TAKEOVER" and self.club_id is None:
-            raise ValueError("회장 인수는 club_id가 필요합니다.")
+            raise ValueError("회장 인수는 club_id가 필요해요.")
         return self
 
 
@@ -232,14 +238,14 @@ class PostCreate(BaseModel):
     post_type: PostType = "NOTICE"
     visibility: Visibility = "PUBLIC"
     title: str = Field(min_length=1, max_length=200)
-    content: str = Field(min_length=1)
+    content: str = Field(min_length=1, max_length=20000)
 
 
 class PostUpdate(BaseModel):
     post_type: PostType | None = None
     visibility: Visibility | None = None
     title: str | None = Field(default=None, min_length=1, max_length=200)
-    content: str | None = Field(default=None, min_length=1)
+    content: str | None = Field(default=None, min_length=1, max_length=20000)
 
 
 class PostOut(ORM):
@@ -374,3 +380,46 @@ class OfficerOut(BaseModel):
     name: str
     email: str
     clubs: list[OfficerClub]
+
+
+# ---------- 신고 ----------
+ReportTarget = Literal["POST", "COMMENT"]
+ReportStatus = Literal["OPEN", "DELETED", "DISMISSED"]
+
+
+class ReportCreate(BaseModel):
+    target_type: ReportTarget
+    target_id: int
+    reason: str = Field(min_length=1, max_length=500, description="신고 사유 (예: 욕설, 광고, 개인정보 노출)")
+
+
+class ReportOut(ORM):
+    report_id: int
+    target_type: str
+    target_id: int
+    reason: str
+    status: str
+    created_at: datetime
+
+
+class ReportAdminOut(ReportOut):
+    reporter_name: str
+    report_count: int  # 같은 대상에 들어온 OPEN 신고 수
+    club_id: int | None
+    club_name: str | None
+    post_id: int | None  # 댓글 신고면 그 댓글이 달린 글
+    author_name: str | None
+    preview: str | None  # 신고된 글 제목·본문 앞부분 또는 댓글 내용 (대상이 이미 지워졌으면 null)
+
+
+class ReportResolve(BaseModel):
+    action: Literal["delete", "dismiss"] = Field(description="delete=신고된 글·댓글 삭제, dismiss=문제없음으로 닫기")
+
+
+class AdminLogOut(ORM):
+    log_id: int
+    admin_name: str | None
+    action: str
+    target: str
+    detail: str | None
+    created_at: datetime

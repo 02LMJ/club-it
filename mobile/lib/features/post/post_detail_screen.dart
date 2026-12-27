@@ -20,7 +20,7 @@ import 'widgets/post_tile.dart';
 
 /// S06 게시물 상세
 /// 종류 뱃지·제목 / 작성자·날짜 / 본문 / 댓글 목록 / 하단 고정 댓글 입력창
-/// 오른쪽 위 ⋮: 작성자는 수정·삭제, 동아리 임원은 삭제
+/// 오른쪽 위 ⋮: 작성자는 수정·삭제, 동아리 임원은 삭제·신고, 다른 사람은 신고
 class PostDetailScreen extends StatefulWidget {
   const PostDetailScreen({super.key, required this.postId});
 
@@ -153,6 +153,40 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     }
   }
 
+  /// 신고 사유 고르기 → 서버에 신고. [targetType]: 'POST' / 'COMMENT'
+  Future<void> _report(String targetType, int targetId) async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('신고 사유를 골라 주세요'),
+        children: [
+          for (final r in _reportReasons)
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(context).pop(r),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+              child: Text(r, style: AppTextStyles.body),
+            ),
+        ],
+      ),
+    );
+    if (reason == null || !mounted) return;
+    try {
+      await _repo.report(
+          targetType: targetType, targetId: targetId, reason: reason);
+      if (mounted) _showSnack('신고를 접수했어요. 관리자가 확인할게요.');
+    } on ApiException catch (e) {
+      if (mounted) _showSnack(e.message);
+    }
+  }
+
+  static const _reportReasons = [
+    '욕설·비하',
+    '광고·도배',
+    '개인정보 노출',
+    '동아리와 관계없는 내용',
+    '기타',
+  ];
+
   /// 게시물 수정 화면 → 저장하고 돌아오면 다시 불러옴
   Future<void> _editPost() async {
     final saved = await context.push<bool>(RoutePaths.postEdit(widget.postId));
@@ -194,6 +228,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             (context.watch<ClubProvider>().findById(post.clubId)?.isOfficer ??
                 false));
     final isAuthor = post != null && post.authorId == myId;
+    // 로그인했고 내 글이 아니면 신고 가능 (서버도 자기 글 신고는 막음)
+    final canReport = post != null && me != null && !isAuthor;
 
     if (post == null) {
       return Scaffold(
@@ -214,8 +250,15 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             PopupMenuButton<String>(
               tooltip: '게시물 메뉴',
               color: AppColors.surface,
-              onSelected: (value) =>
-                  value == 'edit' ? _editPost() : _deletePost(),
+              onSelected: (value) {
+                if (value == 'edit') {
+                  _editPost();
+                } else if (value == 'report') {
+                  _report('POST', post.id);
+                } else {
+                  _deletePost();
+                }
+              },
               itemBuilder: (context) => [
                 // 서버 규칙: 수정은 작성자만, 삭제는 작성자 또는 임원
                 if (isAuthor)
@@ -224,7 +267,15 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                   value: 'delete',
                   child: Text('삭제', style: TextStyle(color: AppColors.error)),
                 ),
+                if (canReport)
+                  const PopupMenuItem(value: 'report', child: Text('신고')),
               ],
+            )
+          else if (canReport)
+            IconButton(
+              tooltip: '게시물 신고',
+              icon: const Icon(Icons.outlined_flag),
+              onPressed: () => _report('POST', post.id),
             ),
           const SizedBox(width: 4),
         ],
@@ -258,8 +309,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                   comment: comment,
                   isMine: comment.authorId == myId,
                   canDelete: comment.authorId == myId || isOfficer,
+                  canReport: me != null && comment.authorId != myId,
                   onEdit: () => _startEdit(comment),
                   onDelete: () => _delete(comment),
+                  onReport: () => _report('COMMENT', comment.id),
                 ),
           ],
         ),
@@ -323,15 +376,19 @@ class _CommentTile extends StatelessWidget {
     required this.comment,
     required this.isMine,
     required this.canDelete,
+    required this.canReport,
     required this.onEdit,
     required this.onDelete,
+    required this.onReport,
   });
 
   final Comment comment;
   final bool isMine;
   final bool canDelete;
+  final bool canReport;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final VoidCallback onReport;
 
   @override
   Widget build(BuildContext context) {
@@ -382,7 +439,15 @@ class _CommentTile extends StatelessWidget {
               icon: const Icon(Icons.more_vert,
                   size: 20, color: AppColors.textHint),
               color: AppColors.surface,
-              onSelected: (value) => value == 'edit' ? onEdit() : onDelete(),
+              onSelected: (value) {
+                if (value == 'edit') {
+                  onEdit();
+                } else if (value == 'report') {
+                  onReport();
+                } else {
+                  onDelete();
+                }
+              },
               itemBuilder: (context) => [
                 if (isMine)
                   const PopupMenuItem(value: 'edit', child: Text('수정')),
@@ -390,6 +455,20 @@ class _CommentTile extends StatelessWidget {
                   value: 'delete',
                   child: Text('삭제', style: TextStyle(color: AppColors.error)),
                 ),
+                if (canReport)
+                  const PopupMenuItem(value: 'report', child: Text('신고')),
+              ],
+            )
+          else if (canReport)
+            // 다른 사람 댓글: 신고만 (내 댓글 메뉴 '댓글 메뉴'와 툴팁을 구분)
+            PopupMenuButton<String>(
+              tooltip: '댓글 신고 메뉴',
+              icon: const Icon(Icons.more_vert,
+                  size: 20, color: AppColors.textHint),
+              color: AppColors.surface,
+              onSelected: (_) => onReport(),
+              itemBuilder: (context) => const [
+                PopupMenuItem(value: 'report', child: Text('신고')),
               ],
             ),
         ],

@@ -35,7 +35,7 @@ def my_favorites(db: Session = Depends(get_db), user: User = Depends(get_current
 def add_favorite(club_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     club = get_club_or_404(db, club_id)
     if _get_fav(db, user.user_id, club_id):
-        raise HTTPException(status.HTTP_409_CONFLICT, "이미 즐겨찾기한 동아리입니다.")
+        raise HTTPException(status.HTTP_409_CONFLICT, "이미 즐겨찾기한 동아리예요.")
     f = Favorite(user_id=user.user_id, club_id=club_id)
     db.add(f)
     db.commit()
@@ -48,7 +48,7 @@ def set_notify(club_id: int, data: FavoriteUpdate, db: Session = Depends(get_db)
     club = get_club_or_404(db, club_id)
     f = _get_fav(db, user.user_id, club_id)
     if f is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "즐겨찾기하지 않은 동아리입니다.")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "즐겨찾기하지 않은 동아리예요.")
     f.notify_enabled = data.notify_enabled
     db.commit()
     db.refresh(f)
@@ -59,7 +59,7 @@ def set_notify(club_id: int, data: FavoriteUpdate, db: Session = Depends(get_db)
 def remove_favorite(club_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     f = _get_fav(db, user.user_id, club_id)
     if f is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "즐겨찾기하지 않은 동아리입니다.")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "즐겨찾기하지 않은 동아리예요.")
     db.delete(f)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

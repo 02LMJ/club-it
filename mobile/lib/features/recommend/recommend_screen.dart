@@ -133,7 +133,7 @@ class _RecommendScreenState extends State<RecommendScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('AI 추천')),
+      appBar: AppBar(title: const Text('동아리 추천')),
       body: body,
     );
   }
@@ -187,7 +187,7 @@ class _RecommendScreenState extends State<RecommendScreen> {
           const SizedBox(height: AppSizes.gapL),
           AppButton(
             label: '추천받기',
-            icon: Icons.auto_awesome,
+            icon: Icons.search,
             onPressed: _hasInput && !usedUp ? _submit : null,
           ),
           const SizedBox(height: AppSizes.gapS),
@@ -229,13 +229,13 @@ class _Intro extends StatelessWidget {
           child: CircleAvatar(
             radius: 30,
             backgroundColor: AppColors.tagBackground,
-            child: Icon(Icons.auto_awesome, size: 28, color: AppColors.accent),
+            child: Icon(Icons.explore_outlined, size: 28, color: AppColors.accent),
           ),
         ),
         const SizedBox(height: AppSizes.gapM),
         Center(
           child: Text(
-            '나에게 맞는 동아리를\nAI가 찾아드려요',
+            '하고 싶은 활동을 적으면\n맞는 동아리를 찾아 드려요',
             textAlign: TextAlign.center,
             style: AppTextStyles.headline.copyWith(fontSize: 22, height: 1.35),
           ),

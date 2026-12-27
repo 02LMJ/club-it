@@ -46,9 +46,9 @@ class MainShell extends StatelessWidget {
             label: '내 동아리',
           ),
           NavigationDestination(
-            icon: Icon(Icons.auto_awesome_outlined),
-            selectedIcon: Icon(Icons.auto_awesome),
-            label: 'AI 추천',
+            icon: Icon(Icons.explore_outlined),
+            selectedIcon: Icon(Icons.explore),
+            label: '추천',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),

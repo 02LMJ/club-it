@@ -93,8 +93,10 @@ def test_production_rejects_weak_settings():
 
 def test_production_ok_and_docs_off():
     s = Settings(_env_file=None, APP_ENV="production", JWT_SECRET="x" * 40, DB_PASSWORD="pw",
-                 ALLOWED_EMAIL_DOMAINS="cbnu.ac.kr")
+                 ALLOWED_EMAIL_DOMAINS="cbnu.ac.kr", MAIL_BACKEND="smtp", SMTP_USER="a@gmail.com",
+                 SMTP_PASSWORD="app-password", CORS_ORIGINS="https://clubit.kr")
     s.check_production()
+    assert s.signup_verify is True  # 운영에서는 가입 메일 인증이 기본으로 켜짐
     assert s.docs_enabled is False
     assert Settings(_env_file=None).docs_enabled is True
 

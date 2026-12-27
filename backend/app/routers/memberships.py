@@ -73,7 +73,7 @@ def _officer_count(db: Session, club_id: int, exclude_membership_id: int | None 
 def _member_of_club_or_404(db: Session, club_id: int, membership_id: int) -> Membership:
     m = db.get(Membership, membership_id)
     if m is None or m.club_id != club_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "신청 내역을 찾을 수 없습니다.")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "신청 내역을 찾을 수 없어요.")
     return m
 
 
@@ -102,11 +102,11 @@ def apply_join(
             key = check_guess_limit(user)
             if not invite_valid(club, code):
                 login_limiter.fail(key)
-                raise HTTPException(status.HTTP_400_BAD_REQUEST, "초대 링크가 올바르지 않거나 만료되었습니다.")
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "초대 링크가 올바르지 않거나 만료됐어요.")
         else:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "현재 모집 중이 아닌 동아리입니다.")
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "현재 모집 중이 아닌 동아리예요.")
     message = data.message if data else None
-    already = HTTPException(status.HTTP_409_CONFLICT, "이미 신청했거나 가입된 동아리입니다.")
+    already = HTTPException(status.HTTP_409_CONFLICT, "이미 신청했거나 가입된 동아리예요.")
     m = get_membership(db, user.user_id, club_id)
     if m:
         if m.status in ("PENDING", "APPROVED"):
@@ -135,7 +135,7 @@ def cancel_join(club_id: int, db: Session = Depends(get_db), user: User = Depend
     m = get_membership(db, user.user_id, club_id)
     if m is None or not _set_if(db, m.membership_id, ("PENDING",), status="CANCELED"):
         db.rollback()
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "취소할 수 있는 대기 중 신청이 없습니다.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "취소할 수 있는 대기 중 신청이 없어요.")
     db.commit()
     return _reload(db, m)
 
@@ -148,14 +148,14 @@ def leave_club(club_id: int, db: Session = Depends(get_db), user: User = Depends
     m = get_membership(db, user.user_id, club_id)
     if m is None or m.status != "APPROVED":
         db.rollback()
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "가입된 동아리가 아닙니다.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "가입된 동아리가 아니에요.")
     if club.president_id == user.user_id:
         db.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, "회장은 탈퇴할 수 없습니다. 다른 부원에게 회장을 위임한 뒤 탈퇴해 주세요.")
+        raise HTTPException(status.HTTP_409_CONFLICT, "회장은 탈퇴할 수 없어요. 다른 부원에게 회장을 위임한 뒤 탈퇴해 주세요.")
     if m.member_role == "OFFICER" and _officer_count(db, club_id, exclude_membership_id=m.membership_id) == 0:
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT,
-                            "마지막 임원은 탈퇴할 수 없습니다. 다른 부원을 임원으로 지정한 뒤 탈퇴해 주세요.")
+                            "마지막 임원은 탈퇴할 수 없어요. 다른 부원을 임원으로 지정한 뒤 탈퇴해 주세요.")
     _set_if(db, m.membership_id, ("APPROVED",), status="LEFT", member_role="MEMBER")
     db.commit()
     return _reload(db, m)
@@ -222,8 +222,8 @@ def decide_application(
     )
     if not ok:  # 이미 처리됐거나, 그 사이 신청자가 취소한 경우
         db.rollback()
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "대기 중인 신청만 처리할 수 있습니다.")
-    _notify(db, m.user_id, club, f"가입 신청이 {'승인' if approved else '거절'}되었습니다.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "대기 중인 신청만 처리할 수 있어요.")
+    _notify(db, m.user_id, club, f"가입 신청이 {'승인' if approved else '거절'}됐어요.")
     db.commit()
     return _reload(db, m)
 
@@ -254,7 +254,7 @@ def decide_applications_bulk(
             skipped.append(mid)
             continue
         processed.append(mid)
-        text = "가입 신청이 승인되었습니다." if approved else "가입 신청이 거절되었습니다." + (
+        text = "가입 신청이 승인됐어요." if approved else "가입 신청이 거절됐어요." + (
             f" 사유: {data.reject_reason}" if data.reject_reason else "")
         _notify(db, m.user_id, club, text)
     db.commit()
@@ -290,16 +290,16 @@ def remove_member(
     m = _member_of_club_or_404(db, club_id, membership_id)
     if m.user_id == user.user_id:
         db.rollback()
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "본인은 내보낼 수 없습니다. 동아리 탈퇴를 이용해 주세요.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "본인은 내보낼 수 없어요. 동아리 탈퇴를 이용해 주세요.")
     if m.status != "APPROVED":
         db.rollback()
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "가입된 부원만 내보낼 수 있습니다.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "가입된 부원만 내보낼 수 있어요.")
     if m.member_role == "OFFICER":
         db.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, "임원은 먼저 부원으로 변경한 뒤 내보낼 수 있습니다.")
+        raise HTTPException(status.HTTP_409_CONFLICT, "임원은 먼저 부원으로 변경한 뒤 내보낼 수 있어요.")
     reason = data.reason if data else None
     _set_if(db, membership_id, ("APPROVED",), status="REMOVED", reject_reason=reason)
-    _notify(db, m.user_id, club, "동아리에서 내보내졌습니다." + (f" 사유: {reason}" if reason else ""))
+    _notify(db, m.user_id, club, "동아리에서 내보내졌어요." + (f" 사유: {reason}" if reason else ""))
     db.commit()
     return _reload(db, m)
 
@@ -317,24 +317,24 @@ def change_member_role(
     club = lock_club(db, club_id)
     if user.role != "ADMIN" and club.president_id != user.user_id:
         db.rollback()
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "임원 지정·해제는 회장만 할 수 있습니다.")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "임원 지정·해제는 회장만 할 수 있어요.")
     m = _member_of_club_or_404(db, club_id, membership_id)
     if m.user_id == club.president_id:
         db.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, "회장의 역할은 바꿀 수 없습니다. 회장 위임을 이용해 주세요.")
+        raise HTTPException(status.HTTP_409_CONFLICT, "회장의 역할은 바꿀 수 없어요. 회장 위임을 이용해 주세요.")
     if m.status != "APPROVED":
         db.rollback()
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "가입된 부원만 역할을 바꿀 수 있습니다.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "가입된 부원만 역할을 바꿀 수 있어요.")
     if m.member_role == data.member_role:
         db.rollback()
         return m
     if data.member_role == "MEMBER" and _officer_count(db, club_id, exclude_membership_id=membership_id) == 0:
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT,
-                            "마지막 임원은 부원으로 바꿀 수 없습니다. 다른 부원을 먼저 임원으로 지정해 주세요.")
+                            "마지막 임원은 부원으로 바꿀 수 없어요. 다른 부원을 먼저 임원으로 지정해 주세요.")
     _set_if(db, membership_id, ("APPROVED",), member_role=data.member_role)
     _notify(db, m.user_id, club,
-            "동아리 임원으로 지정되었습니다." if data.member_role == "OFFICER" else "동아리 부원으로 변경되었습니다.")
+            "동아리 임원으로 지정됐어요." if data.member_role == "OFFICER" else "동아리 부원으로 변경됐어요.")
     db.commit()
     return _reload(db, m)
 
@@ -351,14 +351,14 @@ def transfer_president(
     club = lock_club(db, club_id)
     if user.role != "ADMIN" and club.president_id != user.user_id:
         db.rollback()
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "회장만 위임할 수 있습니다.")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "회장만 위임할 수 있어요.")
     target = _member_of_club_or_404(db, club_id, data.membership_id)
     if target.status != "APPROVED":
         db.rollback()
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "가입된 부원에게만 위임할 수 있습니다.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "가입된 부원에게만 위임할 수 있어요.")
     if target.user_id == club.president_id:
         db.rollback()
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "이미 회장입니다.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "이미 회장이에요.")
 
     old_president_id = club.president_id
     _set_if(db, target.membership_id, ("APPROVED",), member_role="OFFICER")
@@ -366,9 +366,9 @@ def transfer_president(
         old = get_membership(db, old_president_id, club_id)
         if old is not None:
             _set_if(db, old.membership_id, ("APPROVED",), member_role="MEMBER")
-            _notify(db, old_president_id, club, "회장이 위임되어 부원으로 변경되었습니다.")
+            _notify(db, old_president_id, club, "회장이 위임되어 부원으로 변경됐어요.")
     club.president_id = target.user_id
-    _notify(db, target.user_id, club, "동아리 회장으로 지정되었습니다.")
+    _notify(db, target.user_id, club, "동아리 회장으로 지정됐어요.")
     db.commit()
     db.refresh(target)
     return _with_user(target, db.get(User, target.user_id), club.president_id)
