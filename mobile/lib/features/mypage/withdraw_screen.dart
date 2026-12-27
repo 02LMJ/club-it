@@ -66,7 +66,7 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
       if (!mounted) return;
       setState(() {
         if (e.statusCode == 401) {
-          _passwordError = '비밀번호가 올바르지 않습니다.';
+          _passwordError = '비밀번호가 올바르지 않아요.';
         } else {
           _errorMessage = e.message; // 회장인 동아리가 있음 등
         }

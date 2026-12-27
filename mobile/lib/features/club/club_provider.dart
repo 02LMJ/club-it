@@ -106,7 +106,7 @@ class ClubProvider extends ChangeNotifier {
     } on ApiException catch (e) {
       _errorMessage = e.message;
     } catch (_) {
-      _errorMessage = '동아리 목록을 불러오지 못했습니다.';
+      _errorMessage = '동아리 목록을 불러오지 못했어요.';
     } finally {
       _isLoading = false;
       notifyListeners();

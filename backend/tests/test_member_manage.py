@@ -35,7 +35,7 @@ def test_signup_login_and_list(client, world):
 
 
 def test_approved_at_set_on_approve_and_cleared_on_reapply(client, world):
-    r = _apply(client, world, message="지원합니다")
+    r = _apply(client, world, message="지원해요")
     assert r.status_code == 201 and r.json()["approved_at"] is None
     mid = r.json()["membership_id"]
     r = _decide(client, world, mid)
@@ -108,7 +108,7 @@ def test_double_decide_only_first_wins(client, world, db):
     mid = _apply(client, world).json()["membership_id"]
     assert _decide(client, world, mid, "APPROVED").status_code == 200
     assert _decide(client, world, mid, "REJECTED").status_code == 400
-    assert [n for n in _notes(db, world["s1"]) if "가입 신청" in n] == ["[CATS] 가입 신청이 승인되었습니다."]
+    assert [n for n in _notes(db, world["s1"]) if "가입 신청" in n] == ["[CATS] 가입 신청이 승인됐어요."]
 
 
 # ---------- 탈퇴 ----------
@@ -145,7 +145,7 @@ def test_officer_removes_member(client, world, db):
     r = client.post(f"/clubs/{world['club']}/members/{mid}/remove", headers=auth(world["officer"]),
                     json={"reason": "장기 미참여"})
     assert r.status_code == 200 and r.json()["status"] == "REMOVED"
-    assert any("내보내졌습니다" in n and "장기 미참여" in n for n in _notes(db, world["member"]))
+    assert any("내보내졌어요" in n and "장기 미참여" in n for n in _notes(db, world["member"]))
     members = client.get(f"/clubs/{world['club']}/members", headers=auth(world["officer"])).json()
     assert [m["user_name"] for m in members] == ["김임원"]
     assert _apply(client, world, who="member").status_code == 201  # 다시 신청 가능 (임원이 심사)

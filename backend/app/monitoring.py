@@ -93,7 +93,7 @@ def setup_monitoring(app: FastAPI) -> None:
                        f"{request.method} {request.url.path}\nrid={rid}\n{type(e).__name__}: {e}\n\n{tb[-800:]}")
             response = JSONResponse(
                 status_code=500,
-                content={"detail": "서버 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.", "request_id": rid},
+                content={"detail": "서버 오류가 발생했어요. 잠시 후 다시 시도해 주세요.", "request_id": rid},
             )
             response.headers["X-Request-ID"] = rid
             return response

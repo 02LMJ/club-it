@@ -5,6 +5,7 @@ import 'app.dart';
 import 'core/network/api_client.dart';
 import 'core/network/api_config.dart';
 import 'core/storage/token_storage.dart';
+import 'core/widgets/app_messenger.dart';
 import 'data/repositories/admin_repository.dart';
 import 'data/repositories/ai_repository.dart';
 import 'data/repositories/auth_repository.dart';
@@ -28,7 +29,13 @@ Future<void> main() async {
     tokenStorage: tokenStorage,
   );
   final authProvider = AuthProvider(ApiAuthRepository(apiClient), tokenStorage);
-  apiClient.onUnauthorized = authProvider.handleUnauthorized;
+  apiClient.onUnauthorized = () {
+    // 다른 기기에서 비밀번호를 바꿨거나 로그인 기간(24시간)이 지난 경우
+    if (authProvider.isLoggedIn) {
+      showAppMessage('로그인이 만료됐어요. 다시 로그인해 주세요.');
+    }
+    authProvider.handleUnauthorized();
+  };
 
   // 저장된 토큰이 있으면 자동 로그인
   await authProvider.restore();

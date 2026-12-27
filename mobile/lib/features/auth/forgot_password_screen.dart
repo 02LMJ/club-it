@@ -52,7 +52,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _errorMessage = e.statusCode == 401
-          ? '이메일 또는 임시 비밀번호가 올바르지 않습니다.'
+          ? '이메일 또는 임시 비밀번호가 올바르지 않아요.'
           : e.message); // 429 여러 번 틀림 등
     } catch (_) {
       if (mounted) {

@@ -102,7 +102,7 @@ class MockRecommendRepository implements RecommendRepository {
     if (_remaining <= 0) {
       throw ApiException(
         statusCode: 429,
-        message: '오늘 추천 횟수($dailyLimit회)를 모두 썼습니다. 내일 다시 이용해 주세요.',
+        message: '오늘 추천 횟수($dailyLimit회)를 모두 썼어요. 내일 다시 이용해 주세요.',
       );
     }
 

@@ -115,19 +115,19 @@ def ai_status(db: Session = Depends(get_db), user: User = Depends(get_current_us
 @router.post("/assist", response_model=AssistResponse)
 def assist(req: AssistRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     if not settings.AI_ENABLED:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "AI 작성보조 기능이 꺼져 있습니다.")
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "AI 작성보조 기능이 꺼져 있어요.")
     if req.club_id is not None:
         c = get_club_or_404(db, req.club_id)
         if not is_officer(db, user, req.club_id, allow_admin=True):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "이 동아리의 임원만 AI 작성보조를 쓸 수 있습니다.")
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "이 동아리의 임원만 AI 작성보조를 쓸 수 있어요.")
     elif not _is_any_officer(db, user):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "동아리 임원만 AI 작성보조를 쓸 수 있습니다.")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "동아리 임원만 AI 작성보조를 쓸 수 있어요.")
     if req.task != "draft" and not req.text.strip():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "text에 대상 본문을 입력해주세요.")
     used = _used_today(db, user.user_id)
     if used >= settings.AI_DAILY_LIMIT:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
-                            f"오늘 AI 사용 횟수({settings.AI_DAILY_LIMIT}회)를 모두 썼습니다. 내일 다시 이용해 주세요.")
+                            f"오늘 AI 사용 횟수({settings.AI_DAILY_LIMIT}회)를 모두 썼어요. 내일 다시 이용해 주세요.")
     club_info = ""
     if req.club_id is not None:
         club_info = f"동아리: {c.club_name} (분야: {c.category or '미지정'})\n소개: {c.description or '없음'}\n"
@@ -176,7 +176,7 @@ def recommend_status(db: Session = Depends(get_db), user: User = Depends(get_cur
 @router.post("/recommend", response_model=RecommendResponse)
 def recommend(req: RecommendRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     if not settings.AI_ENABLED:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "AI 기능이 꺼져 있습니다.")
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "AI 기능이 꺼져 있어요.")
     categories = [c.strip() for c in req.categories if c.strip()]
     if not req.query.strip() and not categories:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "하고 싶은 활동이나 관심 분야를 입력해주세요.")
@@ -184,7 +184,7 @@ def recommend(req: RecommendRequest, db: Session = Depends(get_db), user: User =
     used = _used_today(db, user.user_id, recommend=True)
     if used >= limit:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
-                            f"오늘 추천 횟수({limit}회)를 모두 썼습니다. 내일 다시 이용해 주세요.")
+                            f"오늘 추천 횟수({limit}회)를 모두 썼어요. 내일 다시 이용해 주세요.")
 
     # 1) 검색: 맞는 후보가 없으면 LLM을 부르지 않음 (횟수도 안 셈)
     cands = rag.retrieve(db, req.query, categories, req.recruiting_only)

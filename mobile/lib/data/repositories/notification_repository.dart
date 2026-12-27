@@ -50,7 +50,7 @@ class MockNotificationRepository implements NotificationRepository {
     ),
     AppNotification(
       id: 1,
-      message: '[IPSE] 가입 신청이 승인되었습니다.',
+      message: '[IPSE] 가입 신청이 승인됐어요.',
       isRead: true,
       createdAt: DateTime(2026, 10, 25, 10, 0),
     ),

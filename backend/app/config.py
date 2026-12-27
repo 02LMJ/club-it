@@ -47,6 +47,14 @@ class Settings(BaseSettings):
     LOGIN_LOCK_MINUTES: int = 10  # 이 시간 동안 로그인 시도를 막음
     ACCOUNT_MAX_FAILS: int = 10  # 계정 단위: IP와 상관없이 한 이메일로 이 횟수만큼 틀리면
     ACCOUNT_LOCK_MINUTES: int = 30  # 이 시간 동안 그 계정 로그인을 막음
+    # 가입 메일 인증: 비워두면 production에서만 켜짐 (켜지면 가입할 때 메일로 받은 6자리 코드 필수)
+    SIGNUP_EMAIL_VERIFY: bool | None = None
+    SIGNUP_CODE_MINUTES: int = 10  # 인증 코드 유효 시간
+    SIGNUP_CODE_MAX_TRIES: int = 5  # 코드 하나당 틀릴 수 있는 횟수
+    SIGNUP_CODE_COOLDOWN_SEC: int = 60  # 같은 이메일로 코드를 다시 받기까지 기다리는 시간
+    # 같은 IP에서 1시간 동안 할 수 있는 가입·코드 요청 수 (한 명 가입에 보통 2번: 코드 받기 + 가입)
+    # 학교 와이파이는 여러 학생이 같은 IP로 보일 수 있어서 넉넉하게 둠
+    SIGNUP_IP_PER_HOUR: int = 200
 
     # --- 메일 발송 (가입 인증 코드, 비밀번호 재설정) ---
     MAIL_BACKEND: str = "console"  # console: 보내지 않고 서버 로그에 출력(개발용) / smtp: 실제 발송
@@ -72,6 +80,14 @@ class Settings(BaseSettings):
         return (not self.is_production) if self.ENABLE_DOCS is None else self.ENABLE_DOCS
 
     @property
+    def signup_verify(self) -> bool:
+        return self.is_production if self.SIGNUP_EMAIL_VERIFY is None else self.SIGNUP_EMAIL_VERIFY
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+
+    @property
     def allowed_domains(self) -> list[str]:
         return [d.strip().lower().lstrip("@") for d in self.ALLOWED_EMAIL_DOMAINS.split(",") if d.strip()]
 
@@ -88,6 +104,10 @@ class Settings(BaseSettings):
             problems.append("ALLOWED_EMAIL_DOMAINS를 설정하세요 (예: cbnu.ac.kr).")
         if self.MAIL_BACKEND == "smtp" and not (self.SMTP_USER and self.SMTP_PASSWORD):
             problems.append("MAIL_BACKEND=smtp 인데 SMTP_USER/SMTP_PASSWORD가 비어 있습니다.")
+        if self.signup_verify and self.MAIL_BACKEND != "smtp":
+            problems.append("가입 메일 인증이 켜져 있으니 MAIL_BACKEND=smtp 로 설정하세요 (console이면 코드가 로그에만 찍힘).")
+        if not self.cors_origins or "*" in self.cors_origins:
+            problems.append("CORS_ORIGINS를 실제 웹 주소로 설정하세요 (예: https://clubit.kr). '*'는 운영에서 쓸 수 없습니다.")
         if problems:
             raise RuntimeError("운영 모드 설정 오류: " + " / ".join(problems))
 

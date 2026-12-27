@@ -73,7 +73,7 @@ class _DesignPreviewScreenState extends State<DesignPreviewScreen> {
           const Text('Headline 24 Bold', style: AppTextStyles.headline),
           const Text('Title 20 Bold', style: AppTextStyles.title),
           const Text('Subtitle 18 Bold', style: AppTextStyles.subtitle),
-          const Text('Body 15 Regular 본문입니다', style: AppTextStyles.body),
+          const Text('Body 15 Regular 본문이에요', style: AppTextStyles.body),
           const Text('BodySecondary 14 보조 설명',
               style: AppTextStyles.bodySecondary),
           const Text('Label 15 SemiBold', style: AppTextStyles.label),
@@ -124,7 +124,7 @@ class _DesignPreviewScreenState extends State<DesignPreviewScreen> {
           const AppTextField(
             label: '오류 상태',
             hintText: '이메일',
-            errorText: '이메일 형식이 올바르지 않습니다.',
+            errorText: '이메일 형식이 올바르지 않아요.',
           ),
           const SizedBox(height: AppSizes.gapL),
           const AppTextField(

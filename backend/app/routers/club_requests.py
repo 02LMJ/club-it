@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app.admin_log import record_admin
 from app.database import get_db
 from app.models import Club, ClubRequest, Membership, Notification, User
 from app.schemas import ClubRequestAdminOut, ClubRequestCreate, ClubRequestOut, ClubRequestReject, ClubRequestStatus
@@ -45,7 +46,7 @@ def _notify(db: Session, user_id: int, text: str) -> None:
 def _get_or_404(db: Session, request_id: int) -> ClubRequest:
     r = db.get(ClubRequest, request_id)
     if r is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "신청을 찾을 수 없습니다.")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "신청을 찾을 수 없어요.")
     return r
 
 
@@ -64,22 +65,22 @@ def _close(db: Session, r: ClubRequest, new_status: str, **values) -> bool:
 @router.post("/club-requests", response_model=ClubRequestOut, status_code=status.HTTP_201_CREATED)
 def create_request(data: ClubRequestCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     if user.role == "ADMIN":
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "관리자는 동아리를 직접 등록할 수 있습니다.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "관리자는 동아리를 직접 등록할 수 있어요.")
     pending = db.scalar(select(ClubRequest.request_id).where(
         ClubRequest.user_id == user.user_id, ClubRequest.status == "PENDING"))
     if pending is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "처리 대기 중인 신청이 있습니다. 결과가 나온 뒤 다시 신청해 주세요.")
+        raise HTTPException(status.HTTP_409_CONFLICT, "처리 대기 중인 신청이 있어요. 결과가 나온 뒤 다시 신청해 주세요.")
 
     if data.request_type == "NEW_CLUB":
         name = data.club_name.strip()
         if _name_taken(db, name):
-            raise HTTPException(status.HTTP_409_CONFLICT, "같은 이름의 동아리가 이미 있습니다.")
+            raise HTTPException(status.HTTP_409_CONFLICT, "같은 이름의 동아리가 이미 있어요.")
         r = ClubRequest(user_id=user.user_id, request_type="NEW_CLUB", club_name=name, category=data.category,
                         description=data.description, position=data.position, message=data.message)
     else:
         club = get_club_or_404(db, data.club_id)
         if club.president_id == user.user_id:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "이미 이 동아리의 회장입니다.")
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "이미 이 동아리의 회장이에요.")
         r = ClubRequest(user_id=user.user_id, request_type="TAKEOVER", club_id=club.club_id,
                         position=data.position, message=data.message)
     db.add(r)
@@ -99,10 +100,10 @@ def my_requests(db: Session = Depends(get_db), user: User = Depends(get_current_
 def cancel_request(request_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     r = _get_or_404(db, request_id)
     if r.user_id != user.user_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "신청을 찾을 수 없습니다.")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "신청을 찾을 수 없어요.")
     if not _close(db, r, "CANCELED"):
         db.rollback()
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "대기 중인 신청만 취소할 수 있습니다.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "대기 중인 신청만 취소할 수 있어요.")
     db.commit()
     db.refresh(r)
     return _out(db, r)
@@ -134,12 +135,12 @@ def list_requests(status_: ClubRequestStatus = Query(default="PENDING", alias="s
 def approve_request(request_id: int, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     r = _get_or_404(db, request_id)
     if r.status != "PENDING":
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "대기 중인 신청만 처리할 수 있습니다.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "대기 중인 신청만 처리할 수 있어요.")
     now = datetime.now()
 
     if r.request_type == "NEW_CLUB":
         if _name_taken(db, r.club_name):
-            raise HTTPException(status.HTTP_409_CONFLICT, "같은 이름의 동아리가 이미 있습니다. 거절 후 다른 이름으로 다시 신청하게 해 주세요.")
+            raise HTTPException(status.HTTP_409_CONFLICT, "같은 이름의 동아리가 이미 있어요. 거절 후 다른 이름으로 다시 신청하게 해 주세요.")
         club = Club(club_name=r.club_name, category=r.category, description=r.description, president_id=r.user_id)
         db.add(club)
         db.flush()
@@ -149,7 +150,7 @@ def approve_request(request_id: int, db: Session = Depends(get_db), admin: User 
     else:
         club = lock_club(db, r.club_id) if r.club_id is not None else None
         if club is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "동아리를 찾을 수 없습니다.")
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "동아리를 찾을 수 없어요.")
         old_president_id = club.president_id
         m = get_membership(db, r.user_id, club.club_id)
         if m is None:
@@ -166,14 +167,15 @@ def approve_request(request_id: int, db: Session = Depends(get_db), admin: User 
                        .where(Membership.user_id == old_president_id, Membership.club_id == club.club_id,
                               Membership.status == "APPROVED")
                        .values(member_role="MEMBER").execution_options(synchronize_session=False))
-            _notify(db, old_president_id, f"[{club.club_name}] 관리자 승인으로 회장이 변경되어 부원으로 변경되었습니다.")
+            _notify(db, old_president_id, f"[{club.club_name}] 관리자 승인으로 회장이 변경되어 부원으로 변경됐어요.")
         club.president_id = r.user_id
         club_id, club_name = club.club_id, club.club_name
 
     if not _close(db, r, "APPROVED", club_id=club_id, processed_at=now, processed_by=admin.user_id):
         db.rollback()  # 그 사이 취소·처리된 경우: 만든 동아리·변경도 모두 되돌림
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "대기 중인 신청만 처리할 수 있습니다.")
-    _notify(db, r.user_id, f"[{club_name}] {TYPE_LABELS[r.request_type]} 신청이 승인되었습니다. 이제 회장입니다.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "대기 중인 신청만 처리할 수 있어요.")
+    _notify(db, r.user_id, f"[{club_name}] {TYPE_LABELS[r.request_type]} 신청이 승인됐어요. 이제 회장이에요.")
+    record_admin(db, admin, "CLUB_REQUEST_APPROVE", f"club_request:{r.request_id}", f"{r.request_type} {club_name}")
     db.commit()
     db.refresh(r)
     return _out(db, r)
@@ -186,8 +188,9 @@ def reject_request(request_id: int, data: ClubRequestReject | None = None, db: S
     reason = data.reason if data else None
     if not _close(db, r, "REJECTED", reject_reason=reason, processed_at=datetime.now(), processed_by=admin.user_id):
         db.rollback()
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "대기 중인 신청만 처리할 수 있습니다.")
-    _notify(db, r.user_id, f"{TYPE_LABELS[r.request_type]} 신청이 거절되었습니다." + (f" 사유: {reason}" if reason else ""))
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "대기 중인 신청만 처리할 수 있어요.")
+    _notify(db, r.user_id, f"{TYPE_LABELS[r.request_type]} 신청이 거절됐어요." + (f" 사유: {reason}" if reason else ""))
+    record_admin(db, admin, "CLUB_REQUEST_REJECT", f"club_request:{r.request_id}", reason)
     db.commit()
     db.refresh(r)
     return _out(db, r)

@@ -74,11 +74,16 @@ class ApiClient {
       response = await http.Response.fromStream(streamed);
     } on TimeoutException {
       throw const ApiException(
-        message: '서버 응답이 너무 늦어요. 잠시 후 다시 시도해주세요.',
+        message: '서버 응답이 늦어요. 잠시 후 다시 시도해 주세요.',
       );
     } on http.ClientException {
+      if (ApiConfig.isMisconfigured) {
+        throw const ApiException(
+          message: '앱 설정 오류로 서버에 연결할 수 없어요. 관리자에게 알려 주세요.',
+        );
+      }
       throw const ApiException(
-        message: '서버에 연결할 수 없어요. 서버가 켜져 있는지 확인해주세요.',
+        message: '서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.',
       );
     }
 
@@ -106,8 +111,10 @@ class ApiClient {
     if (data is Map && data['detail'] is String) {
       return data['detail'] as String;
     }
-    if (status == 422) return '입력값을 확인해주세요.';
-    if (status >= 500) return '서버에 문제가 생겼어요. 잠시 후 다시 시도해주세요.';
+    if (status == 422) return '입력한 내용을 다시 확인해 주세요.';
+    if (status == 413) return '내용이 너무 길어요. 조금 줄여서 다시 시도해 주세요.';
+    if (status == 429) return '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.';
+    if (status >= 500) return '서버에 문제가 생겼어요. 잠시 후 다시 시도해 주세요.';
     return '요청을 처리하지 못했어요. ($status)';
   }
 }

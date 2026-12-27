@@ -100,10 +100,11 @@ uvicorn app.main:app --reload --port 8001
 
 | 메서드 | 주소 | 권한 | 설명 |
 |---|---|---|---|
-| POST | `/auth/signup` | 누구나 | 회원가입 `{email, password(8자+), name}` |
+| POST | `/auth/signup/code` | 누구나 | 가입 인증 코드 메일 `{email}` → 204 (이미 가입된 메일이어도 같은 응답, 그 메일함엔 '이미 가입됨' 안내). 60초 안에 다시 요청 429 |
+| POST | `/auth/signup` | 누구나 | 회원가입 `{email, password(8자+), name, student_no, code}`. `code`는 운영(`SIGNUP_EMAIL_VERIFY`)에서 필수, 틀리면 400(5번까지). 코드 요청과 합쳐 IP당 1시간 200회 |
 | POST | `/auth/login` | 누구나 | 로그인 → `access_token` |
 | GET | `/auth/me` | 로그인 | 내 정보 |
-| PATCH | `/auth/me/password` | 로그인 | 비밀번호 변경 `{current_password, new_password}` → 204. 현재 비밀번호 틀림 401, 같은 비밀번호 400, 여러 번 틀리면 429 |
+| PATCH | `/auth/me/password` | 로그인 | 비밀번호 변경 `{current_password, new_password}` → 200 `{access_token}` (다른 기기의 예전 토큰은 무효, 앱은 새 토큰 저장). 현재 비밀번호 틀림 401, 같은 비밀번호 400, 여러 번 틀리면 429 |
 | DELETE | `/auth/me` | 로그인 | 회원 탈퇴 `{password}` → 204. 마지막 임원인 동아리가 있으면 409, 비밀번호 틀리면 401 |
 | GET | `/health` | 누구나 | 서버·DB 상태 (DB 안 되면 503) |
 | GET | `/clubs?q=&category=&recruiting=&skip=&limit=` | 누구나 | 동아리 목록 |
@@ -144,6 +145,10 @@ uvicorn app.main:app --reload --port 8001
 | POST | `/admin/users/{user_id}/temp-password` | 관리자 | 임시 비밀번호 발급 → `{temp_password}` (한 번만 보여줌), 다음 로그인 때 `must_change_password: true` |
 | POST | `/admin/mail-test` | 관리자 | `{to}`로 테스트 메일 1통 → SMTP 설정·스팸 여부 확인용 |
 | GET | `/admin/officers` | 관리자 | OFFICER 사용자 + 임원으로 소속된 동아리 |
+| POST | `/reports` | 로그인 | 게시물·댓글 신고 `{target_type: POST/COMMENT, target_id, reason}`. 중복 409, 내 글 400, 볼 수 없는 글 404 → 디스코드 알림 |
+| GET | `/admin/reports?status=OPEN` | 관리자 | 신고 목록 (대상별 신고 수, 동아리·작성자·미리보기) |
+| POST | `/admin/reports/{report_id}/resolve` | 관리자 | `{action: delete}` 글·댓글 삭제 / `{action: dismiss}` 문제없음. 같은 대상 신고 한꺼번에 닫힘 |
+| GET | `/admin/logs` | 관리자 | 관리자 작업 기록 (임시 비밀번호, 권한 변경, 동아리 삭제, 등록 신청 처리, 신고 처리) |
 
 ### LLM 작성 보조 `POST /ai/assist`
 ```json

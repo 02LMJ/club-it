@@ -13,7 +13,8 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Club, Favorite, Membership, User
 from app.schemas import ClubCreate, ClubOut, ClubUpdate
-from app.security import get_club_or_404, get_current_user, get_optional_user, require_admin, require_officer
+from app.admin_log import record_admin
+from app.security import get_club_or_404, get_current_user, get_optional_user, like_pattern, require_admin, require_officer
 
 router = APIRouter(prefix="/clubs", tags=["동아리"])
 
@@ -50,7 +51,7 @@ def _enrich(db: Session, clubs: list[Club], user: User | None) -> list[ClubOut]:
 
 @router.get("", response_model=list[ClubOut])
 def list_clubs(
-    q: str | None = Query(default=None, description="이름·소개 검색어"),
+    q: str | None = Query(default=None, max_length=100, description="이름·소개 검색어"),
     category: str | None = None,
     recruiting: bool | None = Query(default=None, description="true면 모집 중인 동아리만"),
     skip: int = Query(default=0, ge=0),
@@ -60,8 +61,8 @@ def list_clubs(
 ):
     stmt = select(Club).where(Club.is_deleted.is_(False))
     if q:
-        like = f"%{q}%"
-        stmt = stmt.where(or_(Club.club_name.like(like), Club.description.like(like)))
+        like = like_pattern(q)
+        stmt = stmt.where(or_(Club.club_name.like(like, escape="\\"), Club.description.like(like, escape="\\")))
     if category:
         stmt = stmt.where(Club.category == category)
     if recruiting is not None:
@@ -78,9 +79,9 @@ def get_club(club_id: int, db: Session = Depends(get_db), user: User | None = De
 @router.post("", response_model=ClubOut, status_code=status.HTTP_201_CREATED)
 def create_club(data: ClubCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     if user.role not in ("OFFICER", "ADMIN"):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "동아리 등록 권한(OFFICER)이 있는 사용자만 가능합니다.")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "동아리 등록 권한(OFFICER)이 있는 사용자만 가능해요.")
     if db.scalar(select(Club).where(Club.club_name == data.club_name)):
-        raise HTTPException(status.HTTP_409_CONFLICT, "같은 이름의 동아리가 이미 있습니다.")
+        raise HTTPException(status.HTTP_409_CONFLICT, "같은 이름의 동아리가 이미 있어요.")
     club = Club(**data.model_dump(), president_id=user.user_id)  # 등록한 사람이 회장
     db.add(club)
     db.flush()  # club_id 받기
@@ -104,7 +105,7 @@ def update_club(
     new_name = changes.get("club_name")
     if new_name and new_name != club.club_name:
         if db.scalar(select(Club).where(Club.club_name == new_name)):
-            raise HTTPException(status.HTTP_409_CONFLICT, "같은 이름의 동아리가 이미 있습니다.")
+            raise HTTPException(status.HTTP_409_CONFLICT, "같은 이름의 동아리가 이미 있어요.")
     for field, value in changes.items():
         if value is None and field in ("club_name", "recruit_status"):
             continue  # NOT NULL 컬럼은 null로 못 바꿈
@@ -124,4 +125,5 @@ def delete_club(
     club = get_club_or_404(db, club_id)
     club.is_deleted = True
     club.recruit_status = False
+    record_admin(db, user, "CLUB_DELETE", f"club:{club.club_id}", club.club_name)
     db.commit()

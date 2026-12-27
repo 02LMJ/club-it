@@ -27,7 +27,7 @@ from app.security import (
     require_officer,
 )
 
-LOCKED_TITLE = "부원 전용 게시물입니다"
+LOCKED_TITLE = "부원 전용 게시물이에요"
 
 router = APIRouter(tags=["게시물·댓글"])
 
@@ -45,8 +45,8 @@ def _require_read(db: Session, post: Post, user: User | None) -> None:
     if _can_read(db, post, user):
         return
     if user is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "로그인이 필요합니다.")
-    raise HTTPException(status.HTTP_403_FORBIDDEN, "동아리 부원만 볼 수 있는 게시물입니다.")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "로그인이 필요해요.")
+    raise HTTPException(status.HTTP_403_FORBIDDEN, "동아리 부원만 볼 수 있는 게시물이에요.")
 
 
 def _to_out(post: Post, author_name: str, comment_count: int, readable: bool = True) -> PostOut:
@@ -73,7 +73,7 @@ def _comment_out(c: Comment, author_name: str) -> CommentOut:
 def _get_post_or_404(db: Session, post_id: int) -> Post:
     post = db.get(Post, post_id)
     if post is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "게시물을 찾을 수 없습니다.")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "게시물을 찾을 수 없어요.")
     get_club_or_404(db, post.club_id)  # 삭제된 동아리의 게시물은 숨김
     return post
 
@@ -151,11 +151,11 @@ def get_post(post_id: int, db: Session = Depends(get_db), user: User | None = De
 def update_post(post_id: int, data: PostUpdate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     post = _get_post_or_404(db, post_id)
     if post.user_id != user.user_id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "작성자만 수정할 수 있습니다.")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "작성자만 수정할 수 있어요.")
     # 동아리를 나갔거나 부원으로 바뀐 전 임원은 예전 글을 수정할 수 없음
     # (부원 전용 글을 전체 공개로 바꿔 내용을 유출하는 것 방지). 본인 글 삭제는 그대로 가능.
     if not is_officer(db, user, post.club_id):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "현재 이 동아리의 임원만 게시물을 수정할 수 있습니다.")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "현재 이 동아리의 임원만 게시물을 수정할 수 있어요.")
     for k, v in data.model_dump(exclude_unset=True, exclude_none=True).items():
         setattr(post, k, v)
     db.commit()
@@ -167,7 +167,7 @@ def update_post(post_id: int, data: PostUpdate, db: Session = Depends(get_db), u
 def delete_post(post_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     post = _get_post_or_404(db, post_id)
     if post.user_id != user.user_id and not is_officer(db, user, post.club_id, allow_admin=True):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "삭제 권한이 없습니다.")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "삭제 권한이 없어요.")
     # 댓글은 DB의 ON DELETE CASCADE로 함께 삭제됨. (CASCADE가 없는 DB에서도 안전하게 직접 삭제)
     for c in db.scalars(select(Comment).where(Comment.post_id == post_id)).all():
         db.delete(c)
@@ -203,9 +203,9 @@ def create_comment(post_id: int, data: CommentCreate, db: Session = Depends(get_
 def update_comment(comment_id: int, data: CommentCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     c = db.get(Comment, comment_id)
     if c is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "댓글을 찾을 수 없습니다.")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "댓글을 찾을 수 없어요.")
     if c.user_id != user.user_id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "작성자만 수정할 수 있습니다.")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "작성자만 수정할 수 있어요.")
     _require_read(db, _get_post_or_404(db, c.post_id), user)  # 탈퇴 후에는 부원 전용 글의 댓글 수정 불가 (삭제는 가능)
     c.content = data.content
     db.commit()
@@ -217,10 +217,10 @@ def update_comment(comment_id: int, data: CommentCreate, db: Session = Depends(g
 def delete_comment(comment_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     c = db.get(Comment, comment_id)
     if c is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "댓글을 찾을 수 없습니다.")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "댓글을 찾을 수 없어요.")
     post = db.get(Post, c.post_id)
     if c.user_id != user.user_id and not (post and is_officer(db, user, post.club_id, allow_admin=True)):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "삭제 권한이 없습니다.")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "삭제 권한이 없어요.")
     db.delete(c)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

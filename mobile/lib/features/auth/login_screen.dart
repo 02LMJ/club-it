@@ -85,7 +85,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 24),
                     Text(
-                      '다시 만나서 반가워요',
+                      'Club-it 로그인',
                       style: AppTextStyles.headline.copyWith(fontSize: 26),
                     ),
                     const SizedBox(height: AppSizes.gapS),

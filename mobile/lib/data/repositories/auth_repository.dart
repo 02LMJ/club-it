@@ -6,19 +6,26 @@ abstract class AuthRepository {
   /// 로그인 성공 시 access_token 반환
   Future<String> login({required String email, required String password});
 
-  /// 같은 이메일·학번이 이미 있으면 409
+  /// 가입 인증 코드를 이메일로 보냄 (POST /auth/signup/code)
+  /// 400 학교 메일 아님 / 429 방금 보냄(잠시 후 다시) / 503 메일 발송 실패
+  /// 이미 가입된 이메일이어도 똑같이 성공 응답 (그 메일함에는 '이미 가입됨' 안내가 감)
+  Future<void> requestSignupCode(String email);
+
+  /// 같은 이메일·학번이 이미 있으면 409, 인증 코드가 틀리거나 만료되면 400
   Future<void> signup({
     required String name,
     required String email,
     required String password,
     required String studentNo,
+    String? code,
   });
 
   Future<User> fetchMe();
 
   /// 비밀번호 변경 (임시 비밀번호를 받은 경우 그 임시 비밀번호가 현재 비밀번호)
   /// 401 현재 비밀번호 틀림 / 400 같은 비밀번호 / 422 8자 미만 / 429 여러 번 틀림
-  Future<void> changePassword({
+  /// 성공하면 새 로그인 토큰을 돌려줌 (서버가 다른 기기의 예전 토큰을 무효로 만들기 때문)
+  Future<String?> changePassword({
     required String currentPassword,
     required String newPassword,
   });
@@ -47,11 +54,17 @@ class ApiAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<void> requestSignupCode(String email) async {
+    await _api.post('/auth/signup/code', body: {'email': email});
+  }
+
+  @override
   Future<void> signup({
     required String name,
     required String email,
     required String password,
     required String studentNo,
+    String? code,
   }) async {
     await _api.post(
       '/auth/signup',
@@ -60,6 +73,7 @@ class ApiAuthRepository implements AuthRepository {
         'email': email,
         'password': password,
         'student_no': studentNo,
+        if (code != null && code.isNotEmpty) 'code': code,
       },
     );
   }
@@ -73,11 +87,11 @@ class ApiAuthRepository implements AuthRepository {
   /// PATCH /auth/me/password
   /// 현재 비밀번호가 틀려서 오는 401은 '토큰 만료'가 아니므로 자동 로그아웃하지 않음
   @override
-  Future<void> changePassword({
+  Future<String?> changePassword({
     required String currentPassword,
     required String newPassword,
   }) async {
-    await _api.patch(
+    final data = await _api.patch(
       '/auth/me/password',
       body: {
         'current_password': currentPassword,
@@ -85,6 +99,10 @@ class ApiAuthRepository implements AuthRepository {
       },
       logoutOn401: false,
     );
+    if (data is Map && data['access_token'] is String) {
+      return data['access_token'] as String;
+    }
+    return null; // 예전 서버(204 응답)
   }
 
   /// DELETE /auth/me

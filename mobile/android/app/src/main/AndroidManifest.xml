@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 배포(release) APK도 서버와 통신하려면 필요 (debug/profile 매니페스트에만 있으면 배포 앱은 인터넷 불가) -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="mobile"
+        android:label="Club-it"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

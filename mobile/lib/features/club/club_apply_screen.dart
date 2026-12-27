@@ -63,7 +63,7 @@ class _ClubApplyScreenState extends State<ClubApplyScreen> {
           );
       _completed = true;
       messenger.showSnackBar(
-        const SnackBar(content: Text('가입 신청이 완료되었어요.')),
+        const SnackBar(content: Text('가입 신청이 완료됐어요.')),
       );
       if (mounted) context.pop(true);
     } on ApiException catch (e) {

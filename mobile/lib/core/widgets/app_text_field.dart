@@ -90,6 +90,7 @@ class _AppTextFieldState extends State<AppTextField> {
             ? IconButton(
                 // 탭(Tab) 키로 이동할 때 눈 아이콘은 건너뛰고 다음 입력칸으로 (마우스·터치로는 그대로 누를 수 있음)
                 focusNode: _toggleFocus,
+                tooltip: _obscured ? '비밀번호 보기' : '비밀번호 숨기기', // 스크린리더용
                 onPressed: () => setState(() => _obscured = !_obscured),
                 icon: Icon(
                   _obscured

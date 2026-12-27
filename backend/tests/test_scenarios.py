@@ -186,7 +186,8 @@ def test_S21_A07_temp_password_forces_change(client, world):
     assert len(temp) == 10
     h = token_of(client, "member@cbnu.ac.kr", temp)
     assert client.get("/auth/me", headers=h).json()["must_change_password"] is True
-    client.patch("/auth/me/password", headers=h, json={"current_password": temp, "new_password": "newpass99"})
+    r = client.patch("/auth/me/password", headers=h, json={"current_password": temp, "new_password": "newpass99"})
+    h = {"Authorization": f"Bearer {r.json()['access_token']}"}  # 비밀번호를 바꾸면 새 토큰을 받음
     assert client.get("/auth/me", headers=h).json()["must_change_password"] is False
 
 

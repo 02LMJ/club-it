@@ -245,7 +245,7 @@ class _ClubFormScreenState extends State<ClubFormScreen> {
                   subtitle: Text(
                     _isRecruiting
                         ? '학생들이 가입 신청을 할 수 있어요.'
-                        : '가입 신청 버튼이 "모집 기간이 아닙니다"로 바뀌어요.',
+                        : '가입 신청 버튼이 "모집 기간이 아니에요"로 바뀌어요.',
                     style: AppTextStyles.caption,
                   ),
                   value: _isRecruiting,

@@ -621,7 +621,7 @@ class _BottomAction extends StatelessWidget {
     } else {
       final (label, onPressed) = switch (club.myStatus) {
         'APPROVED' => ('가입한 동아리예요', null),
-        _ when !club.isRecruiting => ('모집 기간이 아닙니다', null),
+        _ when !club.isRecruiting => ('모집 기간이 아니에요', null),
         _ => ('가입 신청하기', onApply),
       };
       content = AppButton(label: label, isLoading: isBusy, onPressed: onPressed);

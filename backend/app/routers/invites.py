@@ -98,7 +98,7 @@ def change_expiry(club_id: int, data: InviteCodeCreate, db: Session = Depends(ge
     club = get_club_or_404(db, club_id)
     require_officer(db, user, club_id)
     if not _alive(club):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "사용 중인 초대 링크가 없습니다. 먼저 링크를 만들어 주세요.")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "사용 중인 초대 링크가 없어요. 먼저 링크를 만들어 주세요.")
     club.invite_expires_at = _expiry(data.expires_on)
     db.commit()
     db.refresh(club)
@@ -125,7 +125,7 @@ def check_guess_limit(user: User) -> str:
     wait = login_limiter.retry_after(key, MAX_FAILS, LOCK_MINUTES)
     if wait:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
-                            f"초대 링크를 여러 번 잘못 열었습니다. {wait // 60 + 1}분 뒤에 다시 시도해 주세요.",
+                            f"초대 링크를 여러 번 잘못 열었어요. {wait // 60 + 1}분 뒤에 다시 시도해 주세요.",
                             headers={"Retry-After": str(wait)})
     return key
 
@@ -138,7 +138,7 @@ def preview_invite(code: str, db: Session = Depends(get_db), user: User = Depend
     club = db.scalar(select(Club).where(Club.invite_code == normalize(code), Club.is_deleted.is_(False)))
     if club is None or not invite_valid(club, code):
         login_limiter.fail(key)
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "초대 링크가 올바르지 않거나 만료되었습니다.")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "초대 링크가 올바르지 않거나 만료됐어요.")
     login_limiter.reset(key)
     count = db.scalar(select(func.count()).select_from(Membership).where(
         Membership.club_id == club.club_id, Membership.status == "APPROVED")) or 0
